@@ -158,11 +158,6 @@ forbid = [
 mock_server_binary = "/home/folk/.cargo/bin/saehrimnir"
 fixtures_dir = "crates/app/tests/sync-fixtures"
 
-# brokkr still requires this section for `project = "ratatoskr"`; its
-# project-specific commands are retired here and nothing in ratatoskr
-# reads it.
-[ratatoskr]
-
 [bench.sync]
 description = "One sync-harness script against a fresh saehrimnir mock, per iteration"
 script_file = "tools/benches/sync.lua"
