@@ -7,7 +7,7 @@ use super::*;
 fn local_dt(ts: i64) -> civil::DateTime {
     Timestamp::from_second(ts)
         .expect("representable timestamp")
-        .to_zoned(TimeZone::system())
+        .to_zoned_datetime(TimeZone::system())
         .datetime()
 }
 
@@ -17,7 +17,7 @@ fn local_ts(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> i64 {
     // lands on a DST fold or gap should fail loudly here rather than silently
     // resolve to one side and make the assertion below mean something else.
     TimeZone::system()
-        .to_ambiguous_zoned(civil::datetime(year, month, day, hour, minute, 0, 0))
+        .to_ambiguous_zoned_datetime(civil::datetime(year, month, day, hour, minute, 0, 0))
         .unambiguous()
         .expect("unambiguous local time")
         .timestamp()
@@ -58,7 +58,7 @@ fn weekday_of(ts: i64) -> civil::Weekday {
 fn zoned_ts(zone: &str, year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> i64 {
     TimeZone::get(zone)
         .expect("known IANA zone")
-        .to_ambiguous_zoned(civil::datetime(year, month, day, hour, minute, second, 0))
+        .to_ambiguous_zoned_datetime(civil::datetime(year, month, day, hour, minute, second, 0))
         .unambiguous()
         .expect("unambiguous wall clock in zone")
         .timestamp()
@@ -76,7 +76,7 @@ fn utc_ts(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> i6
 fn zoned_dt(zone: &str, ts: i64) -> civil::DateTime {
     Timestamp::from_second(ts)
         .expect("representable timestamp")
-        .to_zoned(TimeZone::get(zone).expect("known IANA zone"))
+        .to_zoned_datetime(TimeZone::get(zone).expect("known IANA zone"))
         .datetime()
 }
 

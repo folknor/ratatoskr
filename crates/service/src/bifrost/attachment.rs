@@ -116,7 +116,7 @@ impl AttachmentByteSource {
             .await
             .map_err(AttachmentByteError::Attach)?;
         let account = AccountId(account_id.to_string());
-        let meta = CloudUploadMeta::new(file_name, mime_type, bytes.len() as u64, scope);
+        let meta = CloudUploadMeta::new(file_name, mime_type, scope);
         action_account
             .engine
             .host_attachment(&account, bytes, meta)
@@ -333,16 +333,10 @@ mod tests {
     /// success.
     #[tokio::test]
     async fn drain_propagates_terminated_error() {
-        use bifrost_types::{
-            AccountErrorBuilder, AccountErrorKind, Cause, DiagnosticText, RequestCause,
-            RequestErrorKind,
-        };
-        let err = AccountErrorBuilder::new(
-            AccountErrorKind::Request(RequestErrorKind::Malformed),
-            Cause::Request(RequestCause::Malformed {
-                detail: DiagnosticText::support_only("blob fetch terminated"),
-            }),
-        )
+        use bifrost_types::{AccountErrorBuilder, DiagnosticText, PrimaryCause, RequestCause};
+        let err = AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Malformed {
+            detail: DiagnosticText::support_only("blob fetch terminated"),
+        }))
         .try_build()
         .expect("valid account error");
         let result = drain(stream(vec![

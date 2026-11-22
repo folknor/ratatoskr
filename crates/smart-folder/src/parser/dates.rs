@@ -1,6 +1,6 @@
 use jiff::civil;
 use jiff::tz::TimeZone;
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 
 /// Build a civil date from the parser's `i32`/`u32` field widths. jiff's civil
 /// types are `i16`/`i8`, and out-of-range values are exactly the "reject this
@@ -58,7 +58,7 @@ fn parse_relative_offset(s: &str) -> Option<i64> {
         // Positive numbers are not valid relative offsets.
         return None;
     }
-    let today = Zoned::now().date();
+    let today = ZonedDateTime::now().date();
     let target = today.checked_add(Span::new().days(days)).ok()?;
     naive_date_to_timestamp(target)
 }
@@ -144,7 +144,7 @@ fn parse_compact_date(s: &str) -> Option<i64> {
 /// asked for, and matches how the calendar path resolves the same situation.
 pub(super) fn naive_date_to_timestamp(date: civil::Date) -> Option<i64> {
     TimeZone::system()
-        .to_zoned(date.at(0, 0, 0, 0))
+        .to_zoned_datetime(date.at(0, 0, 0, 0))
         .ok()
         .map(|zoned| zoned.timestamp().as_second())
 }

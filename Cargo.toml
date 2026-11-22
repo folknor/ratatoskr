@@ -96,7 +96,7 @@ futures-util = "0.3"
 tokio = { version = "1.52.3" }
 
 # Database
-rusqlite = { version = "0.42.0" }
+rusqlite = { version = "0.43.0" }
 
 # Time
 #
@@ -104,7 +104,7 @@ rusqlite = { version = "0.42.0" }
 # (`bifrost-types` and `bifrost-sync` both depend on it), so the two sides now
 # agree, and it carries its own tzdb, which retired the separate `chrono-tz`
 # dependency `brokkr deps` used to flag as stale.
-jiff = { version = "0.2.35", features = ["serde"] }
+jiff = { version = "1.0.2", features = ["serde"] }
 
 # HTTP client
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "json", "form"] }
@@ -128,7 +128,7 @@ base64 = "0.23"
 quick-xml = "0.42.0"
 
 # Profiling
-hotpath = "0.31.3"
+hotpath = "0.32.1"
 
 # Optimized release profile
 [profile.release]

@@ -4,11 +4,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Duration;
 
-use bifrost_sync::SyncEngine;
-use bifrost_types::{
-    AccountControl, AccountId, CursorScope, FolderId, HintPayload, ObjectType, PauseReason,
-    PushSource,
-};
+use bifrost_sync::{AccountControl, PauseReason, SyncEngine};
+use bifrost_types::{AccountId, CursorScope, FolderId, HintPayload, ObjectType, PushSource};
 use common::types::{FolderKind, SystemFolderId};
 use db::db::ReadDbState;
 use service_api::{
@@ -1295,7 +1292,7 @@ mod tests {
     #[test]
     fn push_subscribe_scopes_excludes_public_and_graph_shared() {
         use bifrost_types::{
-            Container, ContainerId, ContainerKind, ContainerNamespace, MailboxId, ProtocolKind,
+            Container, ContainerId, ContainerKind, ContainerNamespace, PrincipalId, ProtocolKind,
             Provenance,
         };
 
@@ -1318,7 +1315,7 @@ mod tests {
                 None,
             )
             .with_namespace(namespace)
-            .with_owner(owner.map(|owner| MailboxId(owner.to_string())))
+            .with_owner(owner.map(|owner| PrincipalId(owner.to_string())))
             .with_owner_local_id(owner.map(|_| native.to_string()))
         }
 

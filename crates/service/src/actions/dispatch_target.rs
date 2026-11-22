@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use bifrost_sync::Error as EngineError;
 use bifrost_sync::IdempotencyVendor;
@@ -961,7 +961,7 @@ fn native_folder_for_storage_id_opt(
 }
 
 fn flag_op(flag: &str, to: bool) -> FlagOp {
-    let flags = HashSet::from([flag.to_string()]);
+    let flags: bifrost_types::FlagSet = std::iter::once(flag).collect();
     if to {
         FlagOp::Add(flags)
     } else {

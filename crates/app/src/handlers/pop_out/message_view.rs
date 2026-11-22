@@ -133,7 +133,7 @@ fn synthesize_pseudo_source(state: &MessageViewState) -> String {
         // RFC 2822 Date header. Written out rather than relying on a helper:
         // jiff has no `to_rfc2822`, and the `%a`/`%b` names it emits are always
         // English, which is what the header format requires.
-        let dt = instant.to_zoned(jiff::tz::TimeZone::UTC);
+        let dt = instant.to_zoned_datetime(jiff::tz::TimeZone::UTC);
         out.push_str(&format!(
             "Date: {}\n",
             dt.strftime("%a, %d %b %Y %H:%M:%S +0000")

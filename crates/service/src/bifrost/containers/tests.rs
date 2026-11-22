@@ -13,8 +13,8 @@
 
 use bifrost_types::{
     Container, ContainerContentClass, ContainerId, ContainerKind, ContainerNamespace,
-    ContainerRights, ContainerStyle, CursorScope, FolderId, FolderRole, MailboxId, ObjectType,
-    ProtocolKind, Provenance,
+    ContainerRights, ContainerStyle, CursorScope, FolderId, FolderRole, ObjectType, ProtocolKind,
+    Provenance,
 };
 use common::types::{FolderKind, NamespaceAttribution, SystemFolderId};
 use rusqlite::Connection;
@@ -115,7 +115,7 @@ fn namespaced(
 ) -> Container {
     folder(provider, native, name, None, None)
         .with_namespace(namespace)
-        .with_owner(owner.map(|owner| MailboxId(owner.to_string())))
+        .with_owner(owner.map(|owner| bifrost_types::PrincipalId(owner.to_string())))
         .with_owner_local_id(owner_local_id.map(str::to_string))
         .with_content_class(content_class)
 }
@@ -480,6 +480,7 @@ fn jmap_folder_rights_and_subscription_map_to_columns() {
         may_rename: Some(false),
         may_delete: Some(false),
         may_submit: Some(true),
+        may_share: None,
     };
     let shared = Container::new(
         ContainerId("mbShared".to_string()),

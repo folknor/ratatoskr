@@ -46,12 +46,11 @@ use std::time::{Duration, Instant};
 
 use bifrost_sync::CheckpointStore;
 use bifrost_sync::backfill::BackfillState;
-use bifrost_sync::{Error, PublicationId, SyncEngine};
+use bifrost_sync::{AckToken, Error, SyncEngine};
 use bifrost_types::{
-    AccountErrorBuilder, AccountErrorKind, AccountId, AttemptCause, AuthCause, AuthErrorKind,
-    BackfillCheckpoint, BackfillProgress, Cause, Checkpoint, CursorScope, DiagnosticText,
-    ObjectType, Partition, Protocol, ProtocolErrorKind, ServerCause, ServerErrorKind, SyncEvent,
-    TransmissionState, WireCause,
+    AccountErrorBuilder, AccountId, AttemptCause, AuthCause, BackfillCheckpoint, BackfillProgress,
+    Cause, Checkpoint, CursorScope, DiagnosticText, ObjectType, Partition, PrimaryCause, Protocol,
+    ProtocolErrorKind, ServerCause, SyncEvent, TransmissionState, WireCause,
 };
 use common::types::FolderKind;
 use service_api::OperationResult;
@@ -77,14 +76,14 @@ use super::error_map;
 /// and the harness inject a bare broadcast receiver, which has no engine to
 /// recover against. Both are driven by the same loop, so they share one `recv`.
 enum ChangeStream {
-    Engine(bifrost_sync::multiplexer::ChangesReceiver),
-    Injected(broadcast::Receiver<bifrost_sync::multiplexer::MultiplexerEvent>),
+    Engine(bifrost_sync::ChangesReceiver),
+    Injected(broadcast::Receiver<bifrost_sync::MultiplexerEvent>),
 }
 
 impl ChangeStream {
     async fn recv(
         &mut self,
-    ) -> Result<bifrost_sync::multiplexer::MultiplexerEvent, broadcast::error::RecvError> {
+    ) -> Result<bifrost_sync::MultiplexerEvent, broadcast::error::RecvError> {
         match self {
             Self::Engine(rx) => rx.recv().await,
             Self::Injected(rx) => rx.recv().await,
@@ -101,13 +100,20 @@ impl ChangeStream {
 /// structural `WarningKind::ChangeStreamLagged` marker, which the
 /// multiplexer's `ChangesReceiver` alone mints (this replaced the
 /// message-text-prefix match the pre-marker contract forced).
-fn is_lag_warning(event: &bifrost_sync::multiplexer::MultiplexerEvent) -> bool {
-    matches!(event.scope, CursorScope::Account)
+fn is_lag_warning(event: &bifrost_sync::MultiplexerEvent) -> bool {
+    matches!(event.scope, bifrost_sync::EventScope::Account)
         && matches!(
             &*event.event,
             SyncEvent::Warning(warning)
                 if warning.kind == bifrost_types::WarningKind::ChangeStreamLagged
         )
+}
+
+/// The cursor scope an event belongs to. Attachment-wide events (lag,
+/// teardown, account diagnostics) map to `CursorScope::Account`, the shape
+/// bifrost used for them before `EventScope` split the two apart.
+fn cursor_scope(scope: &bifrost_sync::EventScope) -> CursorScope {
+    scope.cursor().cloned().unwrap_or(CursorScope::Account)
 }
 
 const COMPLETION_IDLE_INTERVAL: Duration = Duration::from_secs(2);
@@ -244,7 +250,7 @@ pub struct ChangeStreamConsumer {
     /// vacuously caught-up - the empty-stream "completes immediately" edge.
     observed_scopes: HashSet<CursorScope>,
     imap_threading: ImapThreadAccumulator,
-    deferred_imap_acks: Vec<(CursorScope, Checkpoint, Option<PublicationId>)>,
+    deferred_imap_acks: Vec<(CursorScope, Checkpoint, Option<AckToken>)>,
     imap_seen_by_scope: HashMap<CursorScope, u64>,
     crash_before_drive_end_threading: bool,
 }
@@ -376,7 +382,7 @@ impl ChangeStreamConsumer {
 
     pub async fn drive_resident_injected_stream<F, Fut>(
         &mut self,
-        rx: broadcast::Receiver<bifrost_sync::multiplexer::MultiplexerEvent>,
+        rx: broadcast::Receiver<bifrost_sync::MultiplexerEvent>,
         mut on_caught_up: F,
         telemetry: Option<Arc<ResidentFlushTelemetry>>,
     ) -> Result<ConsumerDriveReport, Error>
@@ -413,7 +419,7 @@ impl ChangeStreamConsumer {
                     return Ok(report);
                 }
                 Ok(Ok(event)) => {
-                    self.observed_scopes.insert(event.scope.clone());
+                    self.observed_scopes.insert(cursor_scope(&event.scope));
                     let hook = if let Some(registry) = &self.hook_registry {
                         registry.take(&self.account_id.0).await
                     } else {
@@ -506,7 +512,7 @@ impl ChangeStreamConsumer {
 
     pub async fn drive_injected_stream(
         &mut self,
-        rx: broadcast::Receiver<bifrost_sync::multiplexer::MultiplexerEvent>,
+        rx: broadcast::Receiver<bifrost_sync::MultiplexerEvent>,
     ) -> Result<ConsumerDriveReport, Error> {
         let mut rx = ChangeStream::Injected(rx);
         let mut report = ConsumerDriveReport::default();
@@ -563,7 +569,7 @@ impl ChangeStreamConsumer {
                     return Ok(());
                 }
                 Ok(Ok(event)) => {
-                    self.observed_scopes.insert(event.scope.clone());
+                    self.observed_scopes.insert(cursor_scope(&event.scope));
                     let hook = if let Some(registry) = &self.hook_registry {
                         registry.take(&self.account_id.0).await
                     } else {
@@ -637,16 +643,17 @@ impl ChangeStreamConsumer {
     /// (the stream terminated).
     async fn handle_event(
         &mut self,
-        event: bifrost_sync::multiplexer::MultiplexerEvent,
+        event: bifrost_sync::MultiplexerEvent,
         hook: Option<ConsumerHook>,
         report: &mut ConsumerDriveReport,
         pending: &mut PendingDeletions,
     ) -> Result<bool, Error> {
+        let scope = cursor_scope(&event.scope);
         match &*event.event {
             SyncEvent::Batch(batch) => {
-                let attribution = self.resolve_attribution(&event.scope).await;
+                let attribution = self.resolve_attribution(&scope).await;
                 let unknown_attribution = attribution.is_none();
-                let mut hydrated = if attribution.is_some() && self.is_mail_scope(&event.scope) {
+                let mut hydrated = if attribution.is_some() && self.is_mail_scope(&scope) {
                     HydrateBatch::from_changes(
                         &self.engine,
                         &self.account_id,
@@ -658,8 +665,7 @@ impl ChangeStreamConsumer {
                 } else {
                     if unknown_attribution {
                         log::warn!(
-                            "skipping un-attributed bifrost scope {:?}; it will be redelivered",
-                            event.scope
+                            "skipping un-attributed bifrost scope {scope:?}; it will be redelivered"
                         );
                         // Do not acknowledge an unknown folder scope: a
                         // later resident refresh must be able to redeliver it.
@@ -676,7 +682,7 @@ impl ChangeStreamConsumer {
                     // not hydrated - one `containers_list` re-snapshot is the
                     // provider-agnostic way to fold them in, and it only costs
                     // a request when mailbox state actually moved.
-                    if is_container_change_batch(&event.scope, batch.items.len()) {
+                    if is_container_change_batch(&scope, batch.items.len()) {
                         match containers::sync_containers(
                             &self.engine,
                             &self.account_id.0,
@@ -690,9 +696,8 @@ impl ChangeStreamConsumer {
                             }
                             Err(error) => {
                                 log::warn!(
-                                    "container refresh for changed bifrost scope {:?} failed: \
-                                     {error}; leaving checkpoint unacked for redelivery",
-                                    event.scope
+                                    "container refresh for changed bifrost scope {scope:?} failed: \
+                                     {error}; leaving checkpoint unacked for redelivery"
                                 );
                                 // Mirror the unknown-scope policy: acking would
                                 // advance the mailbox change cursor past the
@@ -709,7 +714,7 @@ impl ChangeStreamConsumer {
                 if self.provider == BifrostProviderKind::Imap {
                     let seen = u64::try_from(batch.items.len()).unwrap_or(u64::MAX);
                     self.imap_seen_by_scope
-                        .entry(event.scope.clone())
+                        .entry(scope.clone())
                         .and_modify(|total| *total = total.saturating_add(seen))
                         .or_insert(seen);
                 }
@@ -746,7 +751,7 @@ impl ChangeStreamConsumer {
                     &self.stores.db,
                     &self.account_id.0,
                     self.provider,
-                    &event.scope,
+                    &scope,
                     batch_checkpoint.as_ref(),
                     &hydrated.rows,
                     &affected,
@@ -765,17 +770,17 @@ impl ChangeStreamConsumer {
                 if let (Some(checkpoint), false) = (batch_checkpoint, hydrated.blocked) {
                     if self.provider == BifrostProviderKind::Imap {
                         self.deferred_imap_acks.push((
-                            event.scope.clone(),
+                            scope.clone(),
                             checkpoint,
-                            event.publication,
+                            event.ack_token().cloned(),
                         ));
                     } else {
-                        self.ack_checkpoint(event.scope.clone(), checkpoint, event.publication)
+                        self.ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
                             .await?;
                         post_persist::prune_marker_window(
                             &self.stores.db,
                             &self.account_id.0,
-                            &event.scope,
+                            &scope,
                         )
                         .await
                         .map_err(Error::Other)?;
@@ -826,36 +831,32 @@ impl ChangeStreamConsumer {
                         // shape `emit_backfill_complete` records (the
                         // per-scope total accumulated in `imap_seen_by_scope`).
                         if matches!(checkpoint, Checkpoint::Change(_)) {
-                            let seen = self
-                                .imap_seen_by_scope
-                                .get(&event.scope)
-                                .copied()
-                                .unwrap_or(0);
+                            let seen = self.imap_seen_by_scope.get(&scope).copied().unwrap_or(0);
                             // Consumer-synthesized, so the engine issued no
                             // publication for it: it carries no coverage claim,
                             // and naming a publication the writer never minted
                             // would be rejected outright.
                             self.deferred_imap_acks.push((
-                                event.scope.clone(),
+                                scope.clone(),
                                 Checkpoint::Backfill(completion_backfill_checkpoint(
-                                    event.scope.clone(),
+                                    scope.clone(),
                                     seen,
                                 )),
                                 None,
                             ));
                         }
                         self.deferred_imap_acks.push((
-                            event.scope.clone(),
+                            scope.clone(),
                             checkpoint,
-                            event.publication,
+                            event.ack_token().cloned(),
                         ));
                     } else {
-                        self.ack_checkpoint(event.scope.clone(), checkpoint, event.publication)
+                        self.ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
                             .await?;
                         post_persist::prune_marker_window(
                             &self.stores.db,
                             &self.account_id.0,
-                            &event.scope,
+                            &scope,
                         )
                         .await
                         .map_err(Error::Other)?;
@@ -923,7 +924,7 @@ impl ChangeStreamConsumer {
         &self,
         scope: CursorScope,
         checkpoint: Checkpoint,
-        publication: Option<PublicationId>,
+        token: Option<AckToken>,
     ) -> Result<(), Error> {
         if let Some(store) = &self.checkpoint_store {
             match checkpoint {
@@ -938,9 +939,37 @@ impl ChangeStreamConsumer {
                 ))),
             }
         } else {
-            self.engine
-                .ack_checkpoint(&self.account_id, scope, checkpoint, publication)
-                .await
+            match (token, checkpoint) {
+                // Every engine publication carrying a checkpoint mints a token;
+                // acking it is the only way to make that checkpoint durable.
+                (Some(token), _) => match self.engine.ack(&self.account_id, token).await? {
+                    bifrost_sync::AckOutcome::Withheld(refusal) => {
+                        log::debug!(
+                            "bifrost withheld checkpoint for {scope:?} on account {}: {refusal:?}",
+                            self.account_id.0
+                        );
+                        Ok(())
+                    }
+                    _ => Ok(()),
+                },
+                // A consumer-synthesized completion sentinel (IMAP) has no
+                // publication behind it, so it goes through the account's
+                // single durable writer rather than the ack ledger.
+                (None, Checkpoint::Backfill(backfill)) => {
+                    self.engine
+                        .backfill_checkpoint_writer(&self.account_id)?
+                        .persist(backfill)
+                        .await
+                }
+                (None, _) => {
+                    log::warn!(
+                        "bifrost checkpoint for {scope:?} on account {} arrived without an ack \
+                         token; leaving it unacknowledged",
+                        self.account_id.0
+                    );
+                    Ok(())
+                }
+            }
         }
     }
 
@@ -1064,7 +1093,7 @@ fn completion_backfill_checkpoint(scope: CursorScope, seen: u64) -> BackfillChec
             items_done: seen.saturating_add(1),
             items_estimated: Some(seen),
         },
-        envelope_version: bifrost_sync::ENGINE_VERSION,
+        envelope_version: bifrost_types::TraitEnvelopeVersion::new(bifrost_sync::ENGINE_VERSION),
     }
 }
 
@@ -1152,26 +1181,26 @@ fn forced_terminal_failure(recovery: ForcedRecoveryClass) -> TerminalFailure {
 
 fn forced_account_error(recovery: ForcedRecoveryClass) -> bifrost_types::AccountError {
     match recovery {
-        ForcedRecoveryClass::AuthLost => AccountErrorBuilder::new(
-            AccountErrorKind::Authentication(AuthErrorKind::Revoked),
-            Cause::Auth(AuthCause::Revoked),
-        )
-        .try_build()
-        .expect("valid forced auth-lost account error"),
-        ForcedRecoveryClass::Retry => AccountErrorBuilder::new(
-            AccountErrorKind::Server(ServerErrorKind::Unavailable),
-            Cause::Server(ServerCause::Unavailable { retry_hint: None }),
-        )
-        .push_cause(Cause::Attempt(AttemptCause::new(TransmissionState::Unsent)))
-        .try_build()
-        .expect("valid forced retryable account error"),
-        ForcedRecoveryClass::UnknownPermanent => AccountErrorBuilder::new(
-            AccountErrorKind::Protocol(ProtocolErrorKind::Unknown),
-            Cause::Wire(WireCause::MalformedResponse {
+        ForcedRecoveryClass::AuthLost => {
+            AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::Revoked))
+                .try_build()
+                .expect("valid forced auth-lost account error")
+        }
+        ForcedRecoveryClass::Retry => {
+            AccountErrorBuilder::new(PrimaryCause::Server(ServerCause::Unavailable {
+                retry_hint: None,
+            }))
+            .push_cause(Cause::Attempt(AttemptCause::new(TransmissionState::Unsent)))
+            .try_build()
+            .expect("valid forced retryable account error")
+        }
+        ForcedRecoveryClass::UnknownPermanent => AccountErrorBuilder::new(PrimaryCause::Protocol {
+            kind: ProtocolErrorKind::Unknown,
+            wire: WireCause::MalformedResponse {
                 protocol: Protocol::Jmap,
                 detail: Some(DiagnosticText::support_only("forced terminal hook")),
-            }),
-        )
+            },
+        })
         .try_build()
         .expect("valid forced permanent account error"),
     }

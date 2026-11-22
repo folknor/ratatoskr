@@ -209,7 +209,7 @@ impl ContainerIndex {
 /// ids are filtered first so a Gmail `STARRED` system label never lands as
 /// a folder.
 fn classify(container: &Container) -> Result<Classified, String> {
-    if is_message_state_label_id(&container.native_id) {
+    if is_message_state_label_id(container.native_id()) {
         return Ok(Classified::Skip);
     }
     let is_folder = matches!(container.kind, ContainerKind::Folder)
@@ -231,7 +231,7 @@ fn folder_kind_for(container: &Container) -> Result<FolderKind, String> {
     // folder id, so it never goes through the role or provider dispatch below.
     // A public folder also plays no mailbox role.
     if matches!(container.namespace, ContainerNamespace::Public) {
-        return FolderKind::public(container.native_id.as_str());
+        return FolderKind::public(container.native_id());
     }
     let base = base_folder_kind(container)?;
     match container.namespace {
@@ -246,7 +246,9 @@ fn folder_kind_for(container: &Container) -> Result<FolderKind, String> {
                 .owner
                 .as_ref()
                 .map(|owner| owner.0.as_str())
-                .ok_or_else(|| format!("shared container {} has no owner", container.native_id))?,
+                .ok_or_else(|| {
+                    format!("shared container {} has no owner", container.native_id())
+                })?,
             base,
         ),
         // `Public` returned above; `ContainerNamespace` is `#[non_exhaustive]`
@@ -254,7 +256,7 @@ fn folder_kind_for(container: &Container) -> Result<FolderKind, String> {
         // silently persisted as personal mail.
         _ => Err(format!(
             "container {} has unknown namespace",
-            container.native_id
+            container.native_id()
         )),
     }
 }
@@ -274,8 +276,8 @@ fn base_folder_kind(container: &Container) -> Result<FolderKind, String> {
     let native = container
         .owner_local_id
         .as_deref()
-        .unwrap_or(container.native_id.as_str());
-    match container.provenance.provider {
+        .unwrap_or(container.native_id());
+    match container.provenance().provider {
         ProtocolKind::Gmail => FolderKind::parse(native, MailProviderKind::Gmail),
         ProtocolKind::Graph => FolderKind::graph_user(native),
         ProtocolKind::Jmap => FolderKind::jmap_user(native),
@@ -291,12 +293,12 @@ fn base_folder_kind(container: &Container) -> Result<FolderKind, String> {
 /// only from `containers_list`); a non-Gmail label is a surprise and is
 /// surfaced as an error rather than silently mis-prefixed.
 fn label_storage_id_for(container: &Container) -> Result<String, String> {
-    match container.provenance.provider {
+    match container.provenance().provider {
         // Gmail user labels carry no storage prefix (glossary Identity).
-        ProtocolKind::Gmail => Ok(container.native_id.clone()),
+        ProtocolKind::Gmail => Ok(container.native_id().to_string()),
         other => Err(format!(
             "container {}: unexpected non-Gmail label from {other:?}",
-            container.native_id
+            container.native_id()
         )),
     }
 }
@@ -441,7 +443,7 @@ pub(super) fn build_container_rows(
             Classified::Skip => {}
             Classified::Folder(kind) => {
                 let storage_id = kind.storage_id();
-                let is_imap = matches!(container.provenance.provider, ProtocolKind::Imap);
+                let is_imap = matches!(container.provenance().provider, ProtocolKind::Imap);
                 let parent_id = container
                     .parent
                     .as_ref()
@@ -460,7 +462,7 @@ pub(super) fn build_container_rows(
                     name: container.name.clone(),
                     visible: None,
                     sort_order: None,
-                    imap_folder_path: is_imap.then(|| container.native_id.clone()),
+                    imap_folder_path: is_imap.then(|| container.native_id().to_string()),
                     imap_special_use: if is_imap {
                         imap_special_use_for_storage_id(&storage_id)
                     } else {
@@ -489,18 +491,19 @@ pub(super) fn build_container_rows(
                 });
                 let attribution = namespace_for_container(container)?;
                 if let Some(role) = container.role {
-                    index
-                        .roles
-                        .insert((attribution.clone(), role), container.native_id.clone());
+                    index.roles.insert(
+                        (attribution.clone(), role),
+                        container.native_id().to_string(),
+                    );
                 }
                 index
                     .storage_ids
-                    .insert(container.native_id.clone(), storage_id);
+                    .insert(container.native_id().to_string(), storage_id);
                 index
                     .namespaces
-                    .insert(container.native_id.clone(), attribution);
+                    .insert(container.native_id().to_string(), attribution);
                 index.mail_containers.insert(
-                    container.native_id.clone(),
+                    container.native_id().to_string(),
                     !matches!(
                         container.content_class,
                         Some(
@@ -510,7 +513,9 @@ pub(super) fn build_container_rows(
                         )
                     ),
                 );
-                index.folder_map.insert(container.native_id.clone(), kind);
+                index
+                    .folder_map
+                    .insert(container.native_id().to_string(), kind);
             }
             Classified::Label(storage_id) => {
                 let (server_color_bg, server_color_fg) = match container.style.as_ref() {
@@ -554,7 +559,7 @@ fn reconcile_namespace_registry(
     let mut owners = std::collections::HashSet::new();
     for container in containers {
         let Some(NamespaceAttribution::Shared { owner }) =
-            index.namespace_for_native(&container.native_id)
+            index.namespace_for_native(container.native_id())
         else {
             continue;
         };
@@ -616,7 +621,7 @@ fn reconcile_namespace_registry(
 
     for container in containers {
         let Some(NamespaceAttribution::Public { folder_storage_id }) =
-            index.namespace_for_native(&container.native_id)
+            index.namespace_for_native(container.native_id())
         else {
             continue;
         };
@@ -639,14 +644,16 @@ fn namespace_for_container(container: &Container) -> Result<NamespaceAttribution
                 .owner
                 .as_ref()
                 .map(|owner| owner.0.clone())
-                .ok_or_else(|| format!("shared container {} has no owner", container.native_id))?,
+                .ok_or_else(|| {
+                    format!("shared container {} has no owner", container.native_id())
+                })?,
         }),
         ContainerNamespace::Public => Ok(NamespaceAttribution::Public {
-            folder_storage_id: FolderKind::public(container.native_id.as_str())?.storage_id(),
+            folder_storage_id: FolderKind::public(container.native_id())?.storage_id(),
         }),
         _ => Err(format!(
             "container {} has unknown namespace",
-            container.native_id
+            container.native_id()
         )),
     }
 }

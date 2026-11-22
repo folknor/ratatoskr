@@ -390,10 +390,10 @@ fn normalize_subject(s: &str) -> String {
     s
 }
 
-fn local_zoned(timestamp: i64) -> Option<jiff::Zoned> {
+fn local_zoned(timestamp: i64) -> Option<jiff::ZonedDateTime> {
     jiff::Timestamp::from_second(timestamp)
         .ok()
-        .map(|ts| ts.to_zoned(jiff::tz::TimeZone::system()))
+        .map(|ts| ts.to_zoned_datetime(jiff::tz::TimeZone::system()))
 }
 
 fn local_date(timestamp: i64) -> jiff::civil::Date {
@@ -401,7 +401,7 @@ fn local_date(timestamp: i64) -> jiff::civil::Date {
 }
 
 fn format_date_label(timestamp: i64) -> String {
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let msg_date = local_date(timestamp);
 
     if msg_date == today {

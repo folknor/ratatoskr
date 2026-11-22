@@ -110,7 +110,7 @@ impl RecurrenceTz {
     fn naive(&self, timestamp: i64) -> Option<civil::DateTime> {
         Timestamp::from_second(timestamp)
             .ok()
-            .map(|instant| instant.to_zoned(self.zone()).datetime())
+            .map(|instant| instant.to_zoned_datetime(self.zone()).datetime())
     }
 
     fn resolve(&self, naive: civil::DateTime) -> Option<i64> {
@@ -1393,7 +1393,7 @@ fn parse_until_date(val: &str) -> Option<Until> {
         // RFC 5545 wire syntax, not a Temporal-style timestamp string, so it
         // is resolved explicitly against `TimeZone::UTC` rather than parsed.
         (16, Some(&b'Z')) => TimeZone::UTC
-            .to_zoned(dt)
+            .to_zoned_datetime(dt)
             .ok()
             .map(|zoned| Until::Utc(zoned.timestamp().as_second())),
         // Anything else (offset like +0100, fractional seconds, trailing

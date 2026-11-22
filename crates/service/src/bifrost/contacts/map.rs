@@ -61,7 +61,7 @@ mod tests {
             id: ContactId("native".into()),
             address_book_id: None,
             native_id: "native".into(),
-            etag: None,
+            version: None,
             provenance: ContactProvenance {
                 provider: ProtocolKind::Jmap,
                 native: "native".into(),

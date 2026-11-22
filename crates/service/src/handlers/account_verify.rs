@@ -70,7 +70,7 @@ fn ack(ok: bool, message: Option<String>) -> Result<Value, ServiceError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use bifrost_types::{AccountErrorBuilder, AccountErrorKind, AuthCause, AuthErrorKind, Cause};
+    use bifrost_types::{AccountErrorBuilder, AuthCause, PrimaryCause};
 
     #[test]
     fn verify_account_build_error_messages_are_stable_and_safe() {
@@ -118,12 +118,9 @@ mod tests {
         // The handler routes an `open` failure through `error_map` and
         // surfaces `user_message()`. An auth-failure kind must produce a
         // non-empty, user-facing string (the `ok: false` verify result).
-        let error = AccountErrorBuilder::new(
-            AccountErrorKind::Authentication(AuthErrorKind::Expired),
-            Cause::Auth(AuthCause::Expired),
-        )
-        .try_build()
-        .expect("valid auth error");
+        let error = AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::Expired))
+            .try_build()
+            .expect("valid auth error");
         let message = account_error_to_action_error(&error).user_message();
         assert!(!message.is_empty(), "auth failure produced empty message");
     }

@@ -67,7 +67,7 @@ Use `brokkr` (not `cargo`) for check/test. Output is never capped or scoped: eve
   - `--raw` - bypass output filtering, print everything cargo emits.
   - `--debug` - build and run the test in dev profile instead of release. Use this for subprocess-lifecycle / IPC / boot-path tests where release-LTO compile time (3-4 min for the full workspace) dominates wall time and the optimization level doesn't change the behavior under test. `BROKKR_TEST_BIN_DIR` points at `<target>/debug` accordingly.
   - Example: `brokkr test -p common truncates_without_splitting` or `brokkr test -p calendar extract_tag_value_flattens_nested_text -N 5` or `brokkr test -p app terminal_failure_at_initial_boot_does_not_respawn --debug`.
-- `brokkr run app` - run the iced app
+- `brokkr run --debug --features dev-seed ratatoskr` - run the app against the seeded dev data dir. Without `--features dev-seed` it runs against the real data dir, which needs a real `ratatoskr.key`.
 
 ### brokkr baselines and gate.db
 
@@ -117,7 +117,7 @@ exercise ratatoskr's real provider sync against those endpoints.
 
 ## Dev-Seed
 
-`crates/dev-seed/` generates a deterministic test database from scratch. Config lives in `dev-seed.toml` at the repo root. When the app is built with `--features dev-seed` (it always is during development), it wipes the entire dev data directory and re-seeds on every launch - there is no persistence between runs. Schema comes from `crates/db/src/db/migrations.rs` (a single v100 migration).
+`crates/dev-seed/` generates a deterministic test database from scratch. Config lives in `dev-seed.toml` at the repo root. When the app is built with `--features dev-seed` (opt-in; the `runner` default build is production and leaves it off), it wipes the entire dev data directory and re-seeds on every launch - there is no persistence between runs. Schema comes from `crates/db/src/db/migrations.rs` (a single v100 migration).
 
 ## Crate Architecture
 

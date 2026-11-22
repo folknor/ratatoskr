@@ -360,13 +360,8 @@ async fn pull_range(
 
 fn epoch_time(ms: i64) -> EventTime {
     let seconds = ms.div_euclid(1000);
-    EventTime {
-        value: jiff::Timestamp::from_second(seconds).map_or_else(
-            |_| "1970-01-01T00:00:00Z".to_string(),
-            |value| value.to_zoned(jiff::tz::TimeZone::UTC).to_string(),
-        ),
-        timezone: Some("UTC".to_string()),
-    }
+    let instant = jiff::Timestamp::from_second(seconds).unwrap_or(jiff::Timestamp::UNIX_EPOCH);
+    EventTime::from(instant).with_timezone(Some("UTC".to_string()))
 }
 
 /// Upsert one page of events (plus attendees/reminders) in a single txn.
@@ -723,7 +718,7 @@ mod tests {
     fn ical_utc(ts: i64) -> String {
         jiff::Timestamp::from_second(ts)
             .expect("valid timestamp")
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .strftime("%Y%m%dT%H%M%SZ")
             .to_string()
     }

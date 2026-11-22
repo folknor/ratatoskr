@@ -23,10 +23,10 @@ use super::buttons::reply_button;
 /// user reads against their own clock; the chrono-era UTC rendering (an
 /// accidental missing `with_timezone(&Local)`) was off by the UTC offset for
 /// every non-UTC user.
-fn local_dt(seconds: i64) -> Option<jiff::Zoned> {
+fn local_dt(seconds: i64) -> Option<jiff::ZonedDateTime> {
     jiff::Timestamp::from_second(seconds)
         .ok()
-        .map(|ts| ts.to_zoned(jiff::tz::TimeZone::system()))
+        .map(|ts| ts.to_zoned_datetime(jiff::tz::TimeZone::system()))
 }
 use super::highlighted::highlighted_text_body;
 

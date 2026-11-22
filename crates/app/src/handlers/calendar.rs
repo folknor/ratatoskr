@@ -845,7 +845,7 @@ fn build_wire_input(draft: &CalendarEventData) -> service_api::WireCalendarEvent
 /// the user's local zone.
 fn utc_midnight_timestamp(date: jiff::civil::Date) -> i64 {
     jiff::tz::TimeZone::UTC
-        .to_zoned(date.at(0, 0, 0, 0))
+        .to_zoned_datetime(date.at(0, 0, 0, 0))
         .map_or(0, |zoned| zoned.timestamp().as_second())
 }
 
@@ -859,7 +859,7 @@ fn data_to_timestamp(date: jiff::civil::Date, hour: u32, minute: u32) -> i64 {
     )
     .unwrap_or_else(|_| jiff::civil::Time::midnight());
     jiff::tz::TimeZone::system()
-        .to_zoned(date.to_datetime(time))
+        .to_zoned_datetime(date.to_datetime(time))
         .map_or(0, |zoned| zoned.timestamp().as_second())
 }
 
@@ -898,7 +898,7 @@ fn db_event_to_calendar_data(ev: &crate::db::CalendarEvent) -> CalendarEventData
     let local = |seconds: i64| {
         jiff::Timestamp::from_second(seconds)
             .ok()
-            .map(|ts| ts.to_zoned(jiff::tz::TimeZone::system()))
+            .map(|ts| ts.to_zoned_datetime(jiff::tz::TimeZone::system()))
     };
     let start_dt = local(ev.start_time);
     let end_dt = local(ev.end_time);
@@ -909,7 +909,7 @@ fn db_event_to_calendar_data(ev: &crate::db::CalendarEvent) -> CalendarEventData
             u32::from(dt.hour().unsigned_abs()),
             u32::from(dt.minute().unsigned_abs()),
         ),
-        None => (jiff::Zoned::now().date(), 9, 0),
+        None => (jiff::ZonedDateTime::now().date(), 9, 0),
     };
     let (eh, em) = match end_dt {
         Some(dt) => (
@@ -954,14 +954,14 @@ mod tests {
     fn local_date(ts: i64) -> Date {
         jiff::Timestamp::from_second(ts)
             .expect("valid local timestamp")
-            .to_zoned(jiff::tz::TimeZone::system())
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .date()
     }
 
     fn utc_date(ts: i64) -> Date {
         jiff::Timestamp::from_second(ts)
             .expect("valid utc timestamp")
-            .to_zoned(jiff::tz::TimeZone::UTC)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .date()
     }
 

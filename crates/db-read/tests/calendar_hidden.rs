@@ -50,9 +50,9 @@ fn calendar_hidden_when_unlisted() {
             assert_eq!(sidebar[0].id, "visible");
             let events = load_view_event_rows_sync(conn, 0, 30)?;
             let ids: Vec<_> = events.into_iter().map(|event| event.id).collect();
-            assert!(ids.contains(&"visible-event".to_string()));
-            assert!(ids.contains(&"local-event".to_string()));
-            assert!(!ids.contains(&"hidden-event".to_string()));
+            assert!(ids.iter().any(|s| s == "visible-event"));
+            assert!(ids.iter().any(|s| s == "local-event"));
+            assert!(!ids.iter().any(|s| s == "hidden-event"));
             Ok(())
         })
         .expect("read filtered calendars");

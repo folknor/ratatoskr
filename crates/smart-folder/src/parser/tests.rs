@@ -215,7 +215,7 @@ fn date_relative_offset_negative() {
     let q = parse_query("after:-7");
     assert!(q.after.is_some());
     // Should be 7 days ago at start of day.
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let expected = today
         .checked_sub(jiff::Span::new().days(7))
         .expect("7 days back is representable");
@@ -227,7 +227,7 @@ fn date_relative_offset_negative() {
 fn date_relative_offset_zero() {
     let q = parse_query("after:0");
     assert!(q.after.is_some());
-    let today = jiff::Zoned::now().date();
+    let today = jiff::ZonedDateTime::now().date();
     let expected_ts = naive_date_to_timestamp(today);
     assert_eq!(q.after.map(DateBound::timestamp), expected_ts);
 }

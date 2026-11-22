@@ -446,7 +446,7 @@ fn extract_datetime(
                 );
                 return (
                     jiff::tz::TimeZone::UTC
-                        .to_zoned(naive)
+                        .to_zoned_datetime(naive)
                         .ok()
                         .map(|zoned| zoned.timestamp().as_second()),
                     false,

@@ -236,7 +236,7 @@ pub(super) fn event_full_modal<'a>(
                 let local = |seconds: i64| {
                     jiff::Timestamp::from_second(seconds)
                         .ok()
-                        .map(|ts| ts.to_zoned(jiff::tz::TimeZone::system()))
+                        .map(|ts| ts.to_zoned_datetime(jiff::tz::TimeZone::system()))
                 };
                 match (local(ev.start_time), local(ev.end_time)) {
                     (Some(s), Some(e)) => {

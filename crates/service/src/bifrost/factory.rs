@@ -319,7 +319,7 @@ pub async fn build_calendar_account_factory(
         return Ok(Some(Arc::new(CalDavAccountFactory::new(
             CalDavConfig::new(
                 std::env::var("RATATOSKR_TEST_CALDAV_ENDPOINT").unwrap_or(url),
-                CalDavCredentials::Basic { username, password },
+                CalDavCredentials::basic(username, password),
             ),
         ))));
     }
@@ -443,10 +443,9 @@ fn build_imap_factory(
                 account.caldav_username.as_deref(),
                 account.caldav_password.as_deref(),
             ) {
-                (Some(username), Some(password)) => Some(CardDavCredentials::Basic {
-                    username: username.to_string(),
-                    password: password.to_string(),
-                }),
+                (Some(username), Some(password)) => {
+                    Some(CardDavCredentials::basic(username, password))
+                }
                 _ => None,
             },
         };
@@ -667,8 +666,9 @@ impl DecryptedAccountCredentials {
         &self,
         field: &'static str,
         value: Option<&str>,
-    ) -> Result<String, BifrostBuildError> {
+    ) -> Result<bifrost_net::credentials::Secret, BifrostBuildError> {
         self.required_plain(field, value)
+            .map(bifrost_net::credentials::Secret::from)
     }
 
     fn optional_port(
@@ -777,7 +777,7 @@ impl DecryptedAccountCredentials {
                     account_id: self.row.id.clone(),
                     detail: format!("invalid RATATOSKR_TEST_SMTP_ENDPOINT {endpoint}"),
                 })?;
-            (host, SubmissionTls::Plaintext, Some(port))
+            (host, SubmissionTls::None, Some(port))
         } else {
             let Some(host) = self.row.smtp_host.clone().filter(|host| !host.is_empty()) else {
                 return Ok(None);
@@ -785,7 +785,7 @@ impl DecryptedAccountCredentials {
             let tls = match self.row.smtp_security.as_deref().unwrap_or("starttls") {
                 "tls" | "ssl" => SubmissionTls::Implicit,
                 "starttls" => SubmissionTls::StartTls,
-                "none" => SubmissionTls::Plaintext,
+                "none" => SubmissionTls::None,
                 other => {
                     return Err(BifrostBuildError::InvalidConfig {
                         account_id: self.row.id.clone(),
@@ -820,7 +820,7 @@ impl DecryptedAccountCredentials {
                     SubmissionCredentials::Password {
                         username,
                         password: self
-                            .required_plain("smtp_password", self.smtp_password.as_deref())?,
+                            .required_secret("smtp_password", self.smtp_password.as_deref())?,
                     }
                 };
             config = config.with_credentials(credentials);

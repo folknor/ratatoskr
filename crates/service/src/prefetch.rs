@@ -1521,18 +1521,16 @@ mod tests {
         // Permanent. Assert the mapping follows `recovery().is_retryable()`
         // rather than a hardcoded kind, so it stays correct across bifrost
         // recovery-catalog changes.
-        let retryable = bifrost_types::AccountErrorBuilder::new(
-            bifrost_types::AccountErrorKind::Server(bifrost_types::ServerErrorKind::Unavailable),
-            bifrost_types::Cause::Server(bifrost_types::ServerCause::Unavailable {
-                retry_hint: None,
-            }),
-        )
-        .push_cause(bifrost_types::Cause::Attempt(
-            bifrost_types::AttemptCause::new(bifrost_types::TransmissionState::Unsent),
-        ))
-        .operation(bifrost_types::AccountOperation::OpenBlob)
-        .try_build()
-        .expect("valid retry error");
+        let retryable =
+            bifrost_types::AccountErrorBuilder::new(bifrost_types::PrimaryCause::Server(
+                bifrost_types::ServerCause::Unavailable { retry_hint: None },
+            ))
+            .push_cause(bifrost_types::Cause::Attempt(
+                bifrost_types::AttemptCause::new(bifrost_types::TransmissionState::Unsent),
+            ))
+            .operation(bifrost_types::AccountOperation::OpenBlob)
+            .try_build()
+            .expect("valid retry error");
         assert!(retryable.recovery().is_retryable());
         assert!(matches!(
             classify_byte_error(&E::Account(retryable)),
@@ -1540,8 +1538,7 @@ mod tests {
         ));
 
         let permanent = bifrost_types::AccountErrorBuilder::new(
-            bifrost_types::AccountErrorKind::Request(bifrost_types::RequestErrorKind::Malformed),
-            bifrost_types::Cause::Request(bifrost_types::RequestCause::Malformed {
+            bifrost_types::PrimaryCause::Request(bifrost_types::RequestCause::Malformed {
                 detail: bifrost_types::DiagnosticText::support_only("malformed blob handle"),
             }),
         )
@@ -1802,15 +1799,15 @@ mod tests {
         // a1 (NULL hash, in window) and a3 (tombstoned, in window)
         // must appear; a2 (out of window) must not.
         assert!(
-            ids.contains(&"a1".to_string()),
+            ids.iter().any(|s| s == "a1"),
             "a1 (uncached, in window) should sweep, got {ids:?}"
         );
         assert!(
-            ids.contains(&"a3".to_string()),
+            ids.iter().any(|s| s == "a3"),
             "a3 (tombstoned, in window) should sweep, got {ids:?}"
         );
         assert!(
-            !ids.contains(&"a2".to_string()),
+            !ids.iter().any(|s| s == "a2"),
             "a2 (out of window) must NOT sweep, got {ids:?}"
         );
         assert_eq!(ids.len(), 2);

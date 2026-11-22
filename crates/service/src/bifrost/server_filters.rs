@@ -50,7 +50,7 @@ impl ServerFilterSurface {
         &self,
         account_id: &str,
         filter: ServerFilterCreate,
-    ) -> Result<ServerFilterId, ServerFilterError> {
+    ) -> Result<bifrost_types::Created<ServerFilterId>, ServerFilterError> {
         let action_account = self
             .resident
             .action_account(account_id)

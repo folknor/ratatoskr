@@ -159,22 +159,33 @@ pub async fn create_calendar_event(
             .event_create(idmap::input_to_event_create(&calendar_remote_id, &input))
             .await
         {
-            Ok(remote_id) => {
-                let native_id = idmap::strip_event_id(provider, &remote_id);
-                mlog.set_remote_id(&native_id);
-                let db = ctx.write_db.clone();
-                let eid = event_id.clone();
-                let _ = db
-                    .with_write_mapped(
-                        move |conn| {
-                            set_calendar_event_remote_id_and_etag(conn, &eid, &native_id, None)
-                                .map_err(ActionError::db)
-                        },
-                        ActionError::db,
-                    )
-                    .await;
-                ActionOutcome::Success
-            }
+            Ok(created) => match created.into_parts() {
+                // An acknowledged create without an identity is still a
+                // success: the event exists remotely. The local row stays
+                // unlinked and the next calendar pull surfaces the server copy.
+                (None, warnings) => {
+                    for warning in &warnings {
+                        log::warn!("calendar event created without identity: {warning:?}");
+                    }
+                    ActionOutcome::Success
+                }
+                (Some(remote_id), _) => {
+                    let native_id = idmap::strip_event_id(provider, &remote_id);
+                    mlog.set_remote_id(&native_id);
+                    let db = ctx.write_db.clone();
+                    let eid = event_id.clone();
+                    let _ = db
+                        .with_write_mapped(
+                            move |conn| {
+                                set_calendar_event_remote_id_and_etag(conn, &eid, &native_id, None)
+                                    .map_err(ActionError::db)
+                            },
+                            ActionError::db,
+                        )
+                        .await;
+                    ActionOutcome::Success
+                }
+            },
             Err(error) => ActionOutcome::LocalOnly {
                 reason: ActionError::remote(error.to_string()),
                 retryable: false,

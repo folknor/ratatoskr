@@ -1,6 +1,6 @@
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 use rand::RngExt;
 use rusqlite::{Connection, params};
 
@@ -41,7 +41,7 @@ pub fn seed_calendars(
     rng: &mut impl RngExt,
     accounts: &[Account],
 ) -> Result<(), String> {
-    let today = Zoned::now().date();
+    let today = ZonedDateTime::now().date();
 
     for (idx, account) in accounts.iter().enumerate() {
         let primary = SeededCalendar {
@@ -365,7 +365,7 @@ fn local_timestamp(date: Date, hour: u32, minute: u32) -> Result<i64, String> {
     // date that lands in one produces a usable event instead of failing the
     // whole seed run.
     TimeZone::system()
-        .to_zoned(naive)
+        .to_zoned_datetime(naive)
         .map(|zoned| zoned.timestamp().as_second())
         .map_err(|_| format!("unresolvable local time {date} {hour}:{minute:02}"))
 }

@@ -397,7 +397,7 @@ mod tests {
             trash: None,
         };
         let result = compute_filter_actions(&actions);
-        assert!(result.remove_label_ids.contains(&"INBOX".to_string()));
+        assert!(result.remove_label_ids.iter().any(|s| s == "INBOX"));
     }
 
     #[test]
@@ -410,8 +410,8 @@ mod tests {
             trash: Some(true),
         };
         let result = compute_filter_actions(&actions);
-        assert!(result.add_label_ids.contains(&"TRASH".to_string()));
-        assert!(result.remove_label_ids.contains(&"INBOX".to_string()));
+        assert!(result.add_label_ids.iter().any(|s| s == "TRASH"));
+        assert!(result.remove_label_ids.iter().any(|s| s == "INBOX"));
     }
 
     #[test]
@@ -424,9 +424,9 @@ mod tests {
             trash: None,
         };
         let result = compute_filter_actions(&actions);
-        assert!(result.add_label_ids.contains(&"Label_1".to_string()));
-        assert!(result.add_label_ids.contains(&"STARRED".to_string()));
-        assert!(result.remove_label_ids.contains(&"INBOX".to_string()));
+        assert!(result.add_label_ids.iter().any(|s| s == "Label_1"));
+        assert!(result.add_label_ids.iter().any(|s| s == "STARRED"));
+        assert!(result.remove_label_ids.iter().any(|s| s == "INBOX"));
         assert!(result.mark_read);
         assert!(result.star);
     }
@@ -474,8 +474,8 @@ mod tests {
         let results = evaluate_filters(&filters, &messages);
 
         let result = results.get("t1").expect("should have result for t1");
-        assert!(result.add_label_ids.contains(&"Important".to_string()));
-        assert!(result.add_label_ids.contains(&"STARRED".to_string()));
+        assert!(result.add_label_ids.iter().any(|s| s == "Important"));
+        assert!(result.add_label_ids.iter().any(|s| s == "STARRED"));
         assert!(result.star);
     }
 }

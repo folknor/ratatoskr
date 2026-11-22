@@ -9,7 +9,7 @@ use super::actions::CalendarEventInput;
 use bifrost_types::{
     Calendar, CalendarEvent, CalendarId, EventAvailability, EventCreate, EventPatch,
     EventRecurrence, EventReminder, EventStatus, EventTime, EventVisibility, ProtocolKind,
-    ReminderTrigger, RsvpStatus,
+    ReminderOffset, ReminderTrigger, RsvpStatus,
 };
 use db::db::queries_extra::calendar_contacts_writes::{
     CalDavAttendee, CalDavReminder, CalendarEventRow, DiscoveredCalendar,
@@ -113,13 +113,13 @@ pub fn event_id_for_writeback(
 
 pub fn event_time_to_epoch(time: &EventTime, is_all_day: bool) -> Option<i64> {
     if is_all_day {
-        let date: civil::Date = time.value.parse().ok()?;
+        let date: civil::Date = time.value().parse().ok()?;
         return utc_epoch(date.at(0, 0, 0, 0));
     }
     // Offset-bearing form first (`...Z` or `...+01:00`). `Timestamp` parses
     // exactly those and REJECTS a zoneless value, which is why the civil
     // fallback below is a second parse rather than a lenient single one.
-    if let Ok(value) = time.value.parse::<Timestamp>() {
+    if let Ok(value) = time.value().parse::<Timestamp>() {
         return Some(value.as_second());
     }
     // Zoneless wall clock. `civil::DateTime` is the exact complement: it
@@ -127,18 +127,14 @@ pub fn event_time_to_epoch(time: &EventTime, is_all_day: bool) -> Option<i64> {
     // as an UNKNOWN offset rather than as UTC. The two parses therefore
     // partition the input instead of overlapping, and neither one alone
     // accepts both shapes.
-    let local: civil::DateTime = time.value.parse().ok()?;
-    if let Some(zone) = time
-        .timezone
-        .as_deref()
-        .and_then(|zone| TimeZone::get(zone).ok())
-    {
+    let local: civil::DateTime = time.value().parse().ok()?;
+    if let Some(zone) = time.timezone().and_then(|zone| TimeZone::get(zone).ok()) {
         // Compatible disambiguation: a fold takes the earlier instant and a
         // gap shifts forward by its width. That is precisely what the previous
         // `Single`/`Ambiguous(early)`/48-hour-minute-walk arms hand-rolled, so
         // the walk is gone rather than ported.
         return zone
-            .to_zoned(local)
+            .to_zoned_datetime(local)
             .ok()
             .map(|zoned| zoned.timestamp().as_second());
     }
@@ -147,7 +143,7 @@ pub fn event_time_to_epoch(time: &EventTime, is_all_day: bool) -> Option<i64> {
 
 fn utc_epoch(naive: civil::DateTime) -> Option<i64> {
     TimeZone::UTC
-        .to_zoned(naive)
+        .to_zoned_datetime(naive)
         .ok()
         .map(|zoned| zoned.timestamp().as_second())
 }
@@ -157,16 +153,10 @@ fn utc_epoch(naive: civil::DateTime) -> Option<i64> {
 pub fn epoch_to_event_time(epoch_secs: i64, is_all_day: bool, timezone: Option<&str>) -> EventTime {
     let instant = Timestamp::from_second(epoch_secs).unwrap_or(Timestamp::UNIX_EPOCH);
     if is_all_day {
-        return EventTime {
-            value: instant
-                .to_zoned(TimeZone::UTC)
-                .strftime("%Y-%m-%d")
-                .to_string(),
-            timezone: None,
-        };
+        return EventTime::from(instant.to_zoned_datetime(TimeZone::UTC).date());
     }
     if let Some(zone) = timezone.and_then(|zone| TimeZone::get(zone).ok()) {
-        let zoned = instant.to_zoned(zone);
+        let zoned = instant.to_zoned_datetime(zone);
         // A zero-offset zone (e.g. "UTC") emits the canonical `Z` form rather
         // than `+00:00`, matching the legacy wire format providers received.
         let value = if zoned.offset().seconds() == 0 {
@@ -174,15 +164,9 @@ pub fn epoch_to_event_time(epoch_secs: i64, is_all_day: bool, timezone: Option<&
         } else {
             zoned.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()
         };
-        return EventTime {
-            value,
-            timezone: timezone.map(str::to_string),
-        };
+        return EventTime::from_observed(value, timezone.map(str::to_string));
     }
-    EventTime {
-        value: utc_rfc3339(instant),
-        timezone: None,
-    }
+    EventTime::from_observed(utc_rfc3339(instant), None)
 }
 
 /// Second-precision RFC 3339 in UTC with the canonical `Z` suffix. Written out
@@ -190,7 +174,7 @@ pub fn epoch_to_event_time(epoch_secs: i64, is_all_day: bool, timezone: Option<&
 /// change the wire format providers have been receiving.
 fn utc_rfc3339(instant: Timestamp) -> String {
     instant
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .strftime("%Y-%m-%dT%H:%M:%SZ")
         .to_string()
 }
@@ -235,7 +219,6 @@ pub fn input_to_event_create(calendar_remote_id: &str, input: &CalendarEventInpu
             input.timezone.as_deref(),
         ),
         end: epoch_to_event_time(input.end_time, input.is_all_day, input.timezone.as_deref()),
-        is_all_day: input.is_all_day,
         status: EventStatus::Confirmed,
         availability: input
             .availability
@@ -390,12 +373,13 @@ pub fn to_event_row(
     calendar_id: &str,
     event: &CalendarEvent,
 ) -> Option<CalendarEventRow> {
-    let start_time = event_time_to_epoch(&event.start, event.is_all_day)?;
+    let is_all_day = event.is_all_day();
+    let start_time = event_time_to_epoch(&event.start, is_all_day)?;
     // A provider-less end follows RFC 5545's DTEND-absent rule: a timed
     // event lasts zero seconds, an all-day event lasts its one day.
     let end_time = match &event.end {
-        Some(end) => event_time_to_epoch(end, event.is_all_day)?,
-        None if event.is_all_day => start_time + 86_400,
+        Some(end) => event_time_to_epoch(end, is_all_day)?,
+        None if is_all_day => start_time + 86_400,
         None => start_time,
     };
     let attendees_json = (!event.attendees.is_empty())
@@ -426,7 +410,7 @@ pub fn to_event_row(
         location: event.location.clone(),
         start_time,
         end_time,
-        is_all_day: event.is_all_day,
+        is_all_day,
         status: status(event.status),
         organizer_email: event
             .organizer
@@ -434,11 +418,17 @@ pub fn to_event_row(
             .map(|organizer| organizer.email.clone()),
         attendees_json,
         html_link: event.html_link.clone(),
-        etag: event.etag.clone(),
+        // Only entity tags fit the `etag` column; a JMAP type state or
+        // other version shape is not an event validator.
+        etag: event
+            .version
+            .as_ref()
+            .and_then(|version| version.entity_tag())
+            .map(|tag| tag.as_str().to_string()),
         ical_data: event.raw_ical.clone(),
         uid: event.uid.clone(),
         title: event.title.clone(),
-        timezone: event.start.timezone.clone(),
+        timezone: event.start.timezone().map(str::to_string),
         recurrence_rule: event.recurrence.rrule.clone(),
         organizer_name: event
             .organizer
@@ -469,57 +459,38 @@ pub fn to_reminders(event: &CalendarEvent) -> Vec<CalDavReminder> {
 }
 
 fn reminder_to_row(reminder: &EventReminder) -> Option<CalDavReminder> {
-    // Only relative triggers map to `minutes_before`; absolute triggers have no
-    // minutes-before-start form and are dropped (legacy parity - the legacy
-    // VALARM parser ignored non-DURATION triggers too).
+    // Only relative triggers map to `minutes_before`; absolute and unparsed
+    // triggers have no minutes-before-start form and are dropped (legacy
+    // parity - the legacy VALARM parser ignored non-DURATION triggers too).
     let ReminderTrigger::Relative { offset, .. } = &reminder.trigger else {
         return None;
     };
     Some(CalDavReminder {
-        minutes_before: iso8601_duration_minutes(offset)?,
+        minutes_before: offset_minutes(*offset)?,
         method: reminder.action.clone(),
     })
 }
 
-/// Convert an RFC 5545 / ISO 8601 duration (`-PT15M`, `-PT1H`, `-P1DT2H`,
-/// `-P1W`, ...) into whole minutes. Matches the legacy VALARM convention: the
-/// magnitude in minutes regardless of sign (a leading `-` denotes "before the
-/// event start", the common case). Sub-minute precision truncates. Returns
-/// `None` for a malformed duration. Bifrost preserves the raw TRIGGER text in
-/// `ReminderTrigger::Relative.offset`, so an hour/day/week/compound offset must
-/// parse here rather than being silently dropped.
-fn iso8601_duration_minutes(value: &str) -> Option<i64> {
-    let body = value.strip_prefix(['-', '+']).unwrap_or(value);
-    let mut total_seconds: i64 = 0;
-    let mut in_time = false;
-    let mut saw_field = false;
-    let mut number = String::new();
-    for ch in body.strip_prefix('P')?.chars() {
-        match ch {
-            'T' => in_time = true,
-            '0'..='9' => number.push(ch),
-            unit => {
-                let count: i64 = number.parse().ok()?;
-                number.clear();
-                saw_field = true;
-                let seconds = match (in_time, unit) {
-                    (false, 'W') => count.checked_mul(7 * 86_400)?,
-                    (false, 'D') => count.checked_mul(86_400)?,
-                    (true, 'H') => count.checked_mul(3_600)?,
-                    (true, 'M') => count.checked_mul(60)?,
-                    (true, 'S') => count,
-                    _ => return None,
-                };
-                total_seconds = total_seconds.checked_add(seconds)?;
-            }
-        }
-    }
-    // A trailing number with no unit (`-PT15`) or a duration with no fields
-    // (`-P`, `-PT`) is malformed.
-    if !saw_field || !number.is_empty() {
+/// Whole minutes in a reminder offset, using RFC 5545's fixed 24-hour day
+/// for the nominal day and week fields. Matches the legacy VALARM
+/// convention: the magnitude regardless of sign (negative means "before the
+/// event start", the common case), sub-minute precision truncating. Year and
+/// month fields have no fixed length and RFC 5545 durations never carry
+/// them, so such an offset is dropped rather than approximated. Malformed
+/// TRIGGER text never reaches here: bifrost surfaces it as
+/// `ReminderTrigger::Unparsed`.
+fn offset_minutes(offset: ReminderOffset) -> Option<i64> {
+    let span = offset.span();
+    if span.get_years() != 0 || span.get_months() != 0 {
         return None;
     }
-    Some(total_seconds.abs() / 60)
+    let seconds = i64::from(span.get_weeks())
+        .checked_mul(7 * 86_400)?
+        .checked_add(i64::from(span.get_days()).checked_mul(86_400)?)?
+        .checked_add(i64::from(span.get_hours()).checked_mul(3_600)?)?
+        .checked_add(span.get_minutes().checked_mul(60)?)?
+        .checked_add(span.get_seconds())?;
+    Some(seconds.abs() / 60)
 }
 
 #[cfg(test)]
@@ -536,7 +507,7 @@ mod tests {
             calendar_id: CalendarId("calendar".to_string()),
             native_id: native_id.to_string(),
             uid: Some("uid@example.test".to_string()),
-            etag: None,
+            version: None,
             provenance: CalendarProvenance {
                 provider,
                 native: native_id.to_string(),
@@ -545,15 +516,14 @@ mod tests {
             title: None,
             description: None,
             location: None,
-            start: EventTime {
-                value: "2026-01-01T00:00:00Z".to_string(),
-                timezone: Some("UTC".to_string()),
-            },
-            end: Some(EventTime {
-                value: "2026-01-01T01:00:00Z".to_string(),
-                timezone: Some("UTC".to_string()),
-            }),
-            is_all_day: false,
+            start: EventTime::from_observed(
+                "2026-01-01T00:00:00Z".to_string(),
+                Some("UTC".to_string()),
+            ),
+            end: Some(EventTime::from_observed(
+                "2026-01-01T01:00:00Z".to_string(),
+                Some("UTC".to_string()),
+            )),
             status: EventStatus::Confirmed,
             availability: EventAvailability::Busy,
             visibility: EventVisibility::Default,
@@ -593,10 +563,10 @@ mod tests {
     fn idmap_event_time_all_day_parses_to_midnight() {
         assert_eq!(
             event_time_to_epoch(
-                &EventTime {
-                    value: "2026-01-02".to_string(),
-                    timezone: Some("Europe/Oslo".to_string()),
-                },
+                &EventTime::from_observed(
+                    "2026-01-02".to_string(),
+                    Some("Europe/Oslo".to_string())
+                ),
                 true,
             ),
             Some(1_767_312_000)
@@ -607,10 +577,7 @@ mod tests {
     fn idmap_event_time_rfc3339_parses_to_epoch() {
         assert_eq!(
             event_time_to_epoch(
-                &EventTime {
-                    value: "2026-01-02T03:04:05+01:00".to_string(),
-                    timezone: None,
-                },
+                &EventTime::from_observed("2026-01-02T03:04:05+01:00".to_string(), None),
                 false,
             ),
             Some(1_767_319_445)
@@ -619,14 +586,8 @@ mod tests {
 
     #[test]
     fn idmap_event_time_all_day_one_day_has_86400_duration() {
-        let start = EventTime {
-            value: "2026-01-02".to_string(),
-            timezone: None,
-        };
-        let end = EventTime {
-            value: "2026-01-03".to_string(),
-            timezone: None,
-        };
+        let start = EventTime::from_observed("2026-01-02".to_string(), None);
+        let end = EventTime::from_observed("2026-01-03".to_string(), None);
         let start = event_time_to_epoch(&start, true).expect("all-day start parses");
         let end = event_time_to_epoch(&end, true).expect("all-day end parses");
         assert_eq!(end - start, 86_400);
@@ -661,23 +622,23 @@ mod tests {
 
     #[test]
     fn idmap_event_time_bare_wall_clock_with_tzid_resolves_zone() {
-        let time = EventTime {
-            value: "2026-01-02T03:04:05".to_string(),
-            timezone: Some("Europe/Oslo".to_string()),
-        };
+        let time = EventTime::from_observed(
+            "2026-01-02T03:04:05".to_string(),
+            Some("Europe/Oslo".to_string()),
+        );
         assert_eq!(event_time_to_epoch(&time, false), Some(1_767_319_445));
     }
 
     #[test]
     fn idmap_event_time_dst_gap_shifts_forward_and_ambiguity_picks_earlier() {
-        let gap = EventTime {
-            value: "2026-03-29T02:30:00".to_string(),
-            timezone: Some("Europe/Oslo".to_string()),
-        };
-        let ambiguous = EventTime {
-            value: "2026-10-25T02:30:00".to_string(),
-            timezone: Some("Europe/Oslo".to_string()),
-        };
+        let gap = EventTime::from_observed(
+            "2026-03-29T02:30:00".to_string(),
+            Some("Europe/Oslo".to_string()),
+        );
+        let ambiguous = EventTime::from_observed(
+            "2026-10-25T02:30:00".to_string(),
+            Some("Europe/Oslo".to_string()),
+        );
         // Oslo springs forward 2026-03-29 02:00 -> 03:00, so 02:30 sits in a
         // 60-minute gap. Expectation CHANGED with the jiff migration, and the
         // change is deliberate: the old hand-rolled walker stepped forward a
@@ -698,10 +659,7 @@ mod tests {
 
     #[test]
     fn idmap_event_time_floating_parses_as_utc() {
-        let time = EventTime {
-            value: "2026-01-02T03:04:05".to_string(),
-            timezone: None,
-        };
+        let time = EventTime::from_observed("2026-01-02T03:04:05".to_string(), None);
         assert_eq!(event_time_to_epoch(&time, false), Some(1_767_323_045));
     }
 
@@ -746,10 +704,7 @@ mod tests {
         ];
         for (offset, expected) in cases {
             let reminder = EventReminder {
-                trigger: ReminderTrigger::Relative {
-                    offset: offset.to_string(),
-                    relative_to: ReminderRelativeTo::Start,
-                },
+                trigger: ReminderTrigger::relative(offset, ReminderRelativeTo::Start),
                 action: Some("DISPLAY".to_string()),
             };
             assert_eq!(
@@ -799,8 +754,8 @@ mod tests {
     fn idmap_epoch_to_event_time_roundtrips_all_day() {
         let epoch = 1_767_312_000; // 2026-01-02 UTC midnight
         let time = epoch_to_event_time(epoch, true, Some("Europe/Oslo"));
-        assert_eq!(time.value, "2026-01-02");
-        assert_eq!(time.timezone, None);
+        assert_eq!(time.value(), "2026-01-02");
+        assert_eq!(time.timezone(), None);
         assert_eq!(event_time_to_epoch(&time, true), Some(epoch));
     }
 
@@ -809,15 +764,15 @@ mod tests {
         let epoch = 1_767_319_445; // 2026-01-02T02:04:05Z
         // A UTC zone emits the canonical `Z` form, not `+00:00`.
         let utc = epoch_to_event_time(epoch, false, Some("UTC"));
-        assert_eq!(utc.value, "2026-01-02T02:04:05Z");
+        assert_eq!(utc.value(), "2026-01-02T02:04:05Z");
         assert_eq!(event_time_to_epoch(&utc, false), Some(epoch));
         // Floating (no timezone) also emits `Z` and round-trips.
         let floating = epoch_to_event_time(epoch, false, None);
-        assert_eq!(floating.value, "2026-01-02T02:04:05Z");
+        assert_eq!(floating.value(), "2026-01-02T02:04:05Z");
         assert_eq!(event_time_to_epoch(&floating, false), Some(epoch));
         // A non-UTC zone keeps its offset and still round-trips.
         let oslo = epoch_to_event_time(epoch, false, Some("Europe/Oslo"));
-        assert_eq!(oslo.value, "2026-01-02T03:04:05+01:00");
+        assert_eq!(oslo.value(), "2026-01-02T03:04:05+01:00");
         assert_eq!(event_time_to_epoch(&oslo, false), Some(epoch));
     }
 
@@ -866,7 +821,7 @@ mod tests {
         assert!(create.organizer.is_none());
         assert!(create.attendees.is_empty());
         assert_eq!(create.recurrence.rrule, Some("FREQ=WEEKLY".to_string()));
-        assert_eq!(create.start.value, "2026-02-03T10:00:00Z");
+        assert_eq!(create.start.value(), "2026-02-03T10:00:00Z");
     }
 
     #[test]

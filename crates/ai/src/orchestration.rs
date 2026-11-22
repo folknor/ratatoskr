@@ -20,7 +20,11 @@ fn format_message(msg: &AiMessageInput) -> String {
         _ => "Unknown".to_string(),
     };
     let date = Timestamp::from_second(msg.date)
-        .map(|ts| ts.to_zoned(TimeZone::UTC).strftime("%b %d, %Y").to_string())
+        .map(|ts| {
+            ts.to_zoned_datetime(TimeZone::UTC)
+                .strftime("%b %d, %Y")
+                .to_string()
+        })
         .unwrap_or_else(|_| "Unknown date".to_string());
     let body = msg
         .body_text
@@ -115,7 +119,7 @@ pub async fn ask_inbox(
         .iter()
         .map(|r| {
             let date = Timestamp::from_second(r.date)
-                .map(|ts| ts.to_zoned(TimeZone::UTC).strftime("%b %d, %Y").to_string())
+                .map(|ts| ts.to_zoned_datetime(TimeZone::UTC).strftime("%b %d, %Y").to_string())
                 .unwrap_or_else(|_| "Unknown date".to_string());
             let from = match (&r.from_name, &r.from_address) {
                 (Some(name), Some(addr)) if !name.is_empty() => format!("{name} <{addr}>"),

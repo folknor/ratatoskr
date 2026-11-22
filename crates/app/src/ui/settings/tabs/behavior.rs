@@ -45,7 +45,7 @@ pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage
             ["Primary", "Updates", "Promotions", "Social", "Newsletters"]
                 .iter()
                 .map(|cat| {
-                    let active = state.notify_categories.contains(&(*cat).to_string());
+                    let active = state.notify_categories.iter().any(|c| c == cat);
                     button(text(*cat).size(TEXT_SM))
                         .on_press(SettingsMessage::ToggleNotifyCategory((*cat).to_string()))
                         .padding(PAD_ICON_BTN)

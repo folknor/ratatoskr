@@ -29,7 +29,7 @@ pub fn build_mdn_message(
     // here (jiff's `%a`/`%b` are always English abbreviations), which the
     // header format requires.
     let date = jiff::Timestamp::now()
-        .to_zoned(jiff::tz::TimeZone::UTC)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .strftime("%a, %d %b %Y %H:%M:%S +0000");
 
     let disposition_mode = if is_manual {

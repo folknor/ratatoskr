@@ -340,7 +340,7 @@ fn group_card(group: &crate::db::GroupEntry) -> Element<'_, SettingsMessage> {
         jiff::Timestamp::from_second(ts)
             .map(|instant| {
                 instant
-                    .to_zoned(jiff::tz::TimeZone::system())
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
                     .strftime("%b %d, %Y")
                     .to_string()
             })

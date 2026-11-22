@@ -24,7 +24,7 @@ use std::path::PathBuf;
 
 use bifrost_types::{
     AccountId, Address, AttachmentSource, BlobCapabilities, BlobEncoding, BlobHandle, BlobId,
-    ContainerId, Importance, Message, MessageAttachment, ObjectId, ThreadId,
+    Importance, Message, MessageAttachment, ObjectId, ThreadId,
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -198,11 +198,9 @@ fn build_message(input: &InputMessage) -> (Message, Vec<u8>) {
         reply_to: Vec::new(),
         subject: Some(input.subject.clone()),
         date: Some(UNIX_EPOCH + Duration::from_millis(input.date_ms)),
-        containers: input
-            .containers
-            .iter()
-            .map(|c| ContainerId(c.clone()))
-            .collect(),
+        // The consumer reads Folder, Label and Mailbox memberships alike, so
+        // the provider-neutral golden inputs all use the Folder shape.
+        memberships: input.containers.iter().map(|c| inbox_like(c)).collect(),
         flags: input.flags.iter().cloned().collect(),
         importance: match input.importance.as_str() {
             "high" => Importance::High,
@@ -1180,6 +1178,10 @@ async fn imap_drive_threading_reassigns_adopted_message() {
     );
 }
 
+fn inbox_like(native: &str) -> bifrost_types::MembershipScope {
+    bifrost_types::MembershipScope::Folder(bifrost_types::FolderId(native.to_string()))
+}
+
 fn basic_message(id: &str, thread_id: &str, subject: &str) -> Message {
     Message {
         id: ObjectId(id.to_string()),
@@ -1197,7 +1199,7 @@ fn basic_message(id: &str, thread_id: &str, subject: &str) -> Message {
         reply_to: Vec::new(),
         subject: Some(subject.to_string()),
         date: Some(UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
-        containers: vec![ContainerId("INBOX".to_string())],
+        memberships: vec![inbox_like("INBOX")],
         flags: ["$seen"].into_iter().map(str::to_string).collect(),
         importance: Importance::Normal,
         body_text: None,
@@ -1214,7 +1216,7 @@ fn basic_imap_message(account: &AccountId, id: &str, subject: &str) -> Message {
     let mut message = basic_message(id, "ignored-by-imap", subject);
     message.thread_id = None;
     message.id = ObjectId(id.to_string());
-    message.containers = vec![ContainerId("INBOX".to_string())];
+    message.memberships = vec![inbox_like("INBOX")];
     message.flags = ["\\seen"].into_iter().map(str::to_string).collect();
     message.from[0].address = format!("sender+{}@example.test", account.0);
     message
@@ -1241,8 +1243,8 @@ fn gmail_message_with_raw(id: &str) -> Message {
         reply_to: Vec::new(),
         subject: Some("Re: Gmail thread".to_string()),
         date: Some(UNIX_EPOCH + Duration::from_millis(1_700_000_000_000)),
-        containers: vec![ContainerId("INBOX".to_string())],
-        flags: std::collections::HashSet::new(),
+        memberships: vec![inbox_like("INBOX")],
+        flags: bifrost_types::FlagSet::new(),
         importance: Importance::Normal,
         body_text: None,
         body_html: None,

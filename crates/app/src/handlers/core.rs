@@ -333,7 +333,7 @@ impl ReadyApp {
         let description = msg.snippet.clone().unwrap_or_default();
 
         // Pre-fill attendees from To/Cc addresses.
-        let now = jiff::Zoned::now();
+        let now = jiff::ZonedDateTime::now();
         let today = now.date();
         let hour = u32::from(now.hour().unsigned_abs());
         let mut event = CalendarEventData::new_at(today, hour.min(22));

@@ -96,10 +96,9 @@ fn recovery_to_failure_kind(recovery: &RecoveryClass) -> RemoteFailureKind {
 mod tests {
     use super::*;
     use bifrost_types::{
-        AccessCause, AccessErrorKind, AccountErrorBuilder, AccountErrorKind, AccountOperation,
-        AttemptCause, AuthCause, AuthErrorKind, Cause, DiagnosticText, Protocol, ProtocolErrorKind,
-        RequestCause, RequestErrorKind, ResourceKind, ServerCause, ServerErrorKind, StateCause,
-        SyncStateErrorKind, TransmissionState, WireCause,
+        AccessCause, AccountErrorBuilder, AccountOperation, AttemptCause, AuthCause, Cause,
+        DiagnosticText, PrimaryCause, Protocol, ProtocolErrorKind, RequestCause, ResourceKind,
+        ServerCause, StateCause, TransmissionState, WireCause,
     };
 
     #[test]
@@ -173,12 +172,9 @@ mod tests {
 
     #[test]
     fn bifrost_error_map_message_is_message_key_not_raw() {
-        let err = AccountErrorBuilder::new(
-            AccountErrorKind::Request(RequestErrorKind::Malformed),
-            Cause::Request(RequestCause::Malformed {
-                detail: DiagnosticText::support_only("secret raw provider text"),
-            }),
-        )
+        let err = AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Malformed {
+            detail: DiagnosticText::support_only("secret raw provider text"),
+        }))
         .try_build()
         .expect("valid account error");
 
@@ -197,18 +193,12 @@ mod tests {
         // `auth.*` message keys and must surface NeedsReauth.
         for err in [
             auth_lost_error(),
-            AccountErrorBuilder::new(
-                AccountErrorKind::Authentication(AuthErrorKind::Expired),
-                Cause::Auth(AuthCause::Expired),
-            )
-            .try_build()
-            .expect("valid auth-expired error"),
-            AccountErrorBuilder::new(
-                AccountErrorKind::Authentication(AuthErrorKind::ReauthorizationRequired),
-                Cause::Auth(AuthCause::ReauthorizationRequired),
-            )
-            .try_build()
-            .expect("valid reauth-required error"),
+            AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::Expired))
+                .try_build()
+                .expect("valid auth-expired error"),
+            AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::ReauthorizationRequired))
+                .try_build()
+                .expect("valid reauth-required error"),
         ] {
             let result = account_error_to_operation_result(&err);
             assert_eq!(
@@ -241,10 +231,9 @@ mod tests {
     }
 
     fn retry_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Server(ServerErrorKind::Unavailable),
-            Cause::Server(ServerCause::Unavailable { retry_hint: None }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Server(ServerCause::Unavailable {
+            retry_hint: None,
+        }))
         .push_cause(Cause::Attempt(AttemptCause::new(TransmissionState::Unsent)))
         .operation(AccountOperation::Discover)
         .try_build()
@@ -252,10 +241,9 @@ mod tests {
     }
 
     fn reconcile_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Server(ServerErrorKind::Unavailable),
-            Cause::Server(ServerCause::Unavailable { retry_hint: None }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Server(ServerCause::Unavailable {
+            retry_hint: None,
+        }))
         .push_cause(Cause::Attempt(AttemptCause::new(
             TransmissionState::InFlight,
         )))
@@ -265,124 +253,102 @@ mod tests {
     }
 
     fn schema_incompatible_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::SyncState(SyncStateErrorKind::SchemaIncompatible),
-            Cause::State(StateCause::SchemaIncompatible),
-        )
-        .try_build()
-        .expect("valid schema-incompatible error")
+        AccountErrorBuilder::new(PrimaryCause::State(StateCause::SchemaIncompatible))
+            .try_build()
+            .expect("valid schema-incompatible error")
     }
 
     fn restart_account_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::SyncState(SyncStateErrorKind::CapabilityChanged),
-            Cause::State(StateCause::CapabilityChanged { delta: None }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::State(StateCause::CapabilityChanged {
+            delta: None,
+        }))
         .try_build()
         .expect("valid restart-account error")
     }
 
     fn operator_override_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::SyncState(SyncStateErrorKind::OperatorOverrideNeeded),
-            Cause::State(StateCause::OperatorOverrideNeeded {
-                reason: "operator requested pause".to_string(),
-            }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::State(StateCause::OperatorOverrideNeeded {
+            reason: bifrost_types::OperatorOverrideReason::Other {
+                detail: DiagnosticText::support_only("operator requested pause"),
+            },
+        }))
         .try_build()
         .expect("valid operator-override error")
     }
 
     fn auth_lost_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Authentication(AuthErrorKind::Revoked),
-            Cause::Auth(AuthCause::Revoked),
-        )
-        .try_build()
-        .expect("valid auth-lost error")
+        AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::Revoked))
+            .try_build()
+            .expect("valid auth-lost error")
     }
 
     fn admin_consent_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Authorization(AccessErrorKind::AdminConsentRequired),
-            Cause::Access(AccessCause::AdminConsentRequired { needed: "scope.x" }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Access(AccessCause::AdminConsentRequired {
+            needed: "scope.x",
+        }))
         .try_build()
         .expect("valid admin-consent error")
     }
 
     fn policy_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Authorization(AccessErrorKind::PolicyBlocked),
-            Cause::Access(AccessCause::PolicyBlocked),
-        )
-        .try_build()
-        .expect("valid policy error")
+        AccountErrorBuilder::new(PrimaryCause::Access(AccessCause::PolicyBlocked))
+            .try_build()
+            .expect("valid policy error")
     }
 
     fn no_permission_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Authorization(AccessErrorKind::PermissionDenied),
-            Cause::Access(AccessCause::PermissionDenied { resource: None }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Access(AccessCause::PermissionDenied {
+            resource: None,
+        }))
         .try_build()
         .expect("valid permission error")
     }
 
     fn unsupported_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Unsupported(AccountOperation::Send),
-            Cause::Request(RequestCause::Unsupported {
-                operation: AccountOperation::Send,
-            }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Unsupported {
+            operation: AccountOperation::Send,
+        }))
         .try_build()
         .expect("valid unsupported error")
     }
 
     fn client_bug_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Request(RequestErrorKind::Malformed),
-            Cause::Request(RequestCause::Malformed {
-                detail: DiagnosticText::support_only("malformed"),
-            }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Malformed {
+            detail: DiagnosticText::support_only("malformed"),
+        }))
         .try_build()
         .expect("valid client-bug error")
     }
 
     fn provider_contract_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Protocol(ProtocolErrorKind::MissingField),
-            Cause::Wire(WireCause::MalformedResponse {
+        AccountErrorBuilder::new(PrimaryCause::Protocol {
+            kind: ProtocolErrorKind::MissingField,
+            wire: WireCause::MalformedResponse {
                 protocol: Protocol::Jmap,
                 detail: None,
-            }),
-        )
+            },
+        })
         .try_build()
         .expect("valid provider-contract error")
     }
 
     fn provider_refused_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::NotFound(ResourceKind::Message),
-            Cause::Request(RequestCause::NotFound {
-                what: ResourceKind::Message,
-                id: Some("message-1".to_string()),
-            }),
-        )
+        AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::NotFound {
+            what: ResourceKind::Message,
+            id: Some("message-1".to_string()),
+        }))
         .try_build()
         .expect("valid provider-refused error")
     }
 
     fn unknown_permanent_error() -> bifrost_types::AccountError {
-        AccountErrorBuilder::new(
-            AccountErrorKind::Protocol(ProtocolErrorKind::Unknown),
-            Cause::Wire(WireCause::MalformedResponse {
+        AccountErrorBuilder::new(PrimaryCause::Protocol {
+            kind: ProtocolErrorKind::Unknown,
+            wire: WireCause::MalformedResponse {
                 protocol: Protocol::Jmap,
                 detail: None,
-            }),
-        )
+            },
+        })
         .try_build()
         .expect("valid unknown-permanent error")
     }

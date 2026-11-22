@@ -277,8 +277,8 @@ mod tests {
         let plan = delete_account_orchestrate_sync(&write(&conn), "acct-a").expect("orchestrate");
 
         assert_eq!(plan.data.message_ids.len(), 2);
-        assert!(plan.data.message_ids.contains(&"m1".to_string()));
-        assert!(plan.data.message_ids.contains(&"m2".to_string()));
+        assert!(plan.data.message_ids.iter().any(|s| s == "m1"));
+        assert!(plan.data.message_ids.iter().any(|s| s == "m2"));
         // Both hashes flow through `inline_hashes` and `cached_hashes`
         // because both columns are populated; the inline filter is
         // `is_inline = 1`, the cache filter is `content_hash IS NOT NULL`.

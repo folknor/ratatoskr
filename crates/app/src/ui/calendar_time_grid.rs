@@ -6,7 +6,7 @@
 
 use jiff::civil::{Date as NaiveDate, Weekday};
 use jiff::tz::TimeZone;
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{Span, Timestamp, ZonedDateTime};
 
 /// Days from Monday, in the `i64` this module's week arithmetic wants.
 fn days_from_monday(day: Weekday) -> i64 {
@@ -20,10 +20,10 @@ fn add_days(date: NaiveDate, days: i64) -> NaiveDate {
 }
 
 /// The host-zone wall clock for a Unix second.
-fn local_dt(seconds: i64) -> Option<Zoned> {
+fn local_dt(seconds: i64) -> Option<ZonedDateTime> {
     Timestamp::from_second(seconds)
         .ok()
-        .map(|ts| ts.to_zoned(TimeZone::system()))
+        .map(|ts| ts.to_zoned_datetime(TimeZone::system()))
 }
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Padding, Theme};
@@ -434,7 +434,7 @@ fn build_day_column<'a, M: 'a + Clone>(
 
     // Build now-line for today's column.
     let now_line: Element<'a, M> = if day.is_today {
-        let now = Zoned::now();
+        let now = ZonedDateTime::now();
         let now_minutes = f32::from(now.hour()) * 60.0 + f32::from(now.minute());
         let grid_start_m = config.hour_start as f32 * 60.0;
         let grid_end_m = config.hour_end as f32 * 60.0;
@@ -841,7 +841,7 @@ fn format_day_header(date: NaiveDate) -> String {
 fn format_event_time(event: &TimeGridEvent) -> String {
     Timestamp::from_second(event.start_time)
         .map(|ts| {
-            let dt = ts.to_zoned(TimeZone::system());
+            let dt = ts.to_zoned_datetime(TimeZone::system());
             format!("{}:{:02}", dt.hour(), dt.minute())
         })
         .unwrap_or_default()

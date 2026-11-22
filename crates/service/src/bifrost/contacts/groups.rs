@@ -117,7 +117,7 @@ pub async fn run_group_pull(
 /// mid-enumeration is a protocol contradiction and takes the `Err` path.
 async fn collect_group_pages<F, Fut>(mut fetch: F) -> Result<Option<Vec<DirectoryGroup>>, String>
 where
-    F: FnMut(Option<Vec<u8>>) -> Fut,
+    F: FnMut(Option<bifrost_types::PageCursor>) -> Fut,
     Fut: Future<Output = Result<Page<DirectoryGroup>, Error>>,
 {
     let mut cursor = None;
@@ -259,8 +259,7 @@ mod tests {
     use bifrost_types::ProtocolKind;
     use bifrost_types::directory::DirectoryGroupId;
     use bifrost_types::error::{
-        AccessCause, AccessErrorKind, AccountErrorBuilder, AccountErrorKind, AccountOperation,
-        Cause, Protocol, RequestCause,
+        AccessCause, AccountErrorBuilder, AccountOperation, PrimaryCause, Protocol, RequestCause,
     };
     use db::db::WriteConn;
     use db::db::queries_extra::next_contact_pull_cycle_sync;
@@ -369,30 +368,28 @@ mod tests {
     }
 
     fn unsupported_error() -> Error {
-        let account_error = AccountErrorBuilder::new(
-            AccountErrorKind::Unsupported(AccountOperation::DirectoryGroupsList),
-            Cause::Request(RequestCause::Unsupported {
+        let account_error =
+            AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Unsupported {
                 operation: AccountOperation::DirectoryGroupsList,
-            }),
-        )
-        .protocol(Protocol::Jmap)
-        .operation(AccountOperation::DirectoryGroupsList)
-        .try_build()
-        .expect("valid account error");
+            }))
+            .protocol(Protocol::Jmap)
+            .operation(AccountOperation::DirectoryGroupsList)
+            .try_build()
+            .expect("valid account error");
         Error::Account(account_error)
     }
 
     /// A Graph-shaped `NoPermission` - the unconsented-tenant case O4 exists
     /// to protect against. It must never be mistaken for a capability no-op.
     fn no_permission_error() -> Error {
-        let account_error = AccountErrorBuilder::new(
-            AccountErrorKind::Authorization(AccessErrorKind::PermissionDenied),
-            Cause::Access(AccessCause::PermissionDenied { resource: None }),
-        )
-        .protocol(Protocol::Graph)
-        .operation(AccountOperation::DirectoryGroupsList)
-        .try_build()
-        .expect("valid account error");
+        let account_error =
+            AccountErrorBuilder::new(PrimaryCause::Access(AccessCause::PermissionDenied {
+                resource: None,
+            }))
+            .protocol(Protocol::Graph)
+            .operation(AccountOperation::DirectoryGroupsList)
+            .try_build()
+            .expect("valid account error");
         Error::Account(account_error)
     }
 
@@ -410,7 +407,8 @@ mod tests {
         Page {
             truncated: false,
             items,
-            next_cursor: next.map(|cursor| cursor.as_bytes().to_vec()),
+            next_cursor: next
+                .map(|cursor| bifrost_types::PageCursor::from_bytes(cursor.as_bytes().to_vec())),
             estimated_total: None,
             failed_ids: Vec::new(),
             skipped_scopes: Vec::new(),
@@ -653,7 +651,10 @@ mod tests {
                         Some("page-2"),
                     ))
                 } else {
-                    assert_eq!(cursor.as_deref(), Some(b"page-2".as_slice()));
+                    assert_eq!(
+                        cursor.as_ref().map(bifrost_types::PageCursor::as_bytes),
+                        Some(b"page-2".as_slice())
+                    );
                     Ok(page(
                         vec![group("g2", DirectoryGroupKind::MailEnabledSecurity)],
                         None,

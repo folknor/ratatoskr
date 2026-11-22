@@ -30,7 +30,11 @@ fn format_single_message(msg: &AiMessageInput) -> String {
     };
 
     let date = Timestamp::from_second(msg.date)
-        .map(|ts| ts.to_zoned(TimeZone::UTC).strftime("%b %d, %Y").to_string())
+        .map(|ts| {
+            ts.to_zoned_datetime(TimeZone::UTC)
+                .strftime("%b %d, %Y")
+                .to_string()
+        })
         .unwrap_or_else(|_| "Unknown".to_string());
 
     let body = msg
@@ -63,7 +67,11 @@ pub fn format_search_results_for_ai(results: &[AiSearchResult], max_chars: usize
 
 fn format_single_search_result(result: &AiSearchResult) -> String {
     let date = Timestamp::from_second(result.date)
-        .map(|ts| ts.to_zoned(TimeZone::UTC).strftime("%b %d, %Y").to_string())
+        .map(|ts| {
+            ts.to_zoned_datetime(TimeZone::UTC)
+                .strftime("%b %d, %Y")
+                .to_string()
+        })
         .unwrap_or_else(|_| "Unknown".to_string());
     let subject = result.subject.as_deref().unwrap_or("(no subject)");
     let from = match (&result.from_name, &result.from_address) {

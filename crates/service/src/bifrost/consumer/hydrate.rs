@@ -538,19 +538,19 @@ pub(crate) fn build_consumer_row(
 
     let mut labels = Vec::new();
     if provider == BifrostProviderKind::Gmail {
-        for container in &message.containers {
-            if common::folder_roles::is_message_state_label_id(&container.0) {
+        for container in membership_container_ids(message) {
+            if common::folder_roles::is_message_state_label_id(container) {
                 continue;
             }
-            if common::folder_roles::is_gmail_system_folder_label_id(&container.0) {
+            if common::folder_roles::is_gmail_system_folder_label_id(container) {
                 continue;
             }
-            if let Ok(label) = LabelKind::parse(&container.0, MailProviderKind::Gmail) {
+            if let Ok(label) = LabelKind::parse(container, MailProviderKind::Gmail) {
                 labels.push(label);
             }
         }
     } else if provider == BifrostProviderKind::Graph {
-        for flag in &message.flags {
+        for flag in message.flags.iter() {
             if let Some(category) = flag.strip_prefix("category:")
                 && let Ok(label) = LabelKind::graph_category(category)
             {
@@ -576,29 +576,27 @@ pub(crate) fn build_consumer_row(
         })
         .cloned()
         .collect::<Vec<_>>();
-    let mut folders = message
-        .containers
-        .iter()
+    let mut folders = membership_container_ids(message)
         .filter_map(|container| {
             if provider == BifrostProviderKind::Gmail {
-                if common::folder_roles::is_message_state_label_id(&container.0) {
+                if common::folder_roles::is_message_state_label_id(container) {
                     return None;
                 }
-                if !common::folder_roles::is_gmail_system_folder_label_id(&container.0) {
+                if !common::folder_roles::is_gmail_system_folder_label_id(container) {
                     return None;
                 }
-                if let Some(folder) = folder_map.get(&container.0) {
+                if let Some(folder) = folder_map.get(container) {
                     return Some(folder.clone());
                 }
             }
             if matches!(
                 provider,
                 BifrostProviderKind::Jmap | BifrostProviderKind::Graph | BifrostProviderKind::Imap
-            ) && let Some(folder) = folder_map.get(&container.0)
+            ) && let Some(folder) = folder_map.get(container)
             {
                 return Some(folder.clone());
             }
-            FolderKind::parse(&container.0, provider.mail_provider_kind()).ok()
+            FolderKind::parse(container, provider.mail_provider_kind()).ok()
         })
         .collect::<Vec<_>>();
     // Legacy JMAP `get_labels_for_email` synthesized a DRAFT folder for any
@@ -855,34 +853,49 @@ fn gmail_should_synthesize_archive(folders: &[FolderKind]) -> bool {
     })
 }
 
+/// Native ids of every container (Gmail label, Graph or IMAP folder, JMAP
+/// mailbox) the message is placed in. Owner annotations and query
+/// memberships name no container and are skipped.
+fn membership_container_ids(message: &bifrost_types::Message) -> impl Iterator<Item = &str> {
+    message
+        .memberships
+        .iter()
+        .filter_map(|membership| match membership {
+            bifrost_types::MembershipScope::Folder(id) => Some(id.0.as_str()),
+            bifrost_types::MembershipScope::Label(id) => Some(id.0.as_str()),
+            bifrost_types::MembershipScope::Mailbox(id) => Some(id.0.as_str()),
+            _ => None,
+        })
+}
+
 fn normalized_flags(
     provider: BifrostProviderKind,
-    flags: &std::collections::HashSet<String>,
+    flags: &bifrost_types::FlagSet,
 ) -> std::collections::HashSet<String> {
-    let mut normalized = flags.clone();
+    let mut normalized: std::collections::HashSet<String> =
+        flags.iter().map(|flag| flag.as_str().to_string()).collect();
     if matches!(
         provider,
         BifrostProviderKind::Graph | BifrostProviderKind::Gmail | BifrostProviderKind::Imap
     ) {
-        if flags.contains("\\seen") || flags.contains("\\Seen") {
+        // `FlagSet::contains` is ASCII-case-insensitive, so each check covers
+        // every spelling (`\Seen`, `\seen`, ...) a provider may report.
+        if flags.contains("\\seen") {
             normalized.insert("$seen".to_string());
         }
-        if flags.contains("\\flagged") || flags.contains("\\Flagged") {
+        if flags.contains("\\flagged") {
             normalized.insert("$flagged".to_string());
         }
-        if flags.contains("\\answered") || flags.contains("\\Answered") {
+        if flags.contains("\\answered") {
             normalized.insert("$answered".to_string());
         }
-        if flags.contains("\\forwarded") || flags.contains("\\Forwarded") {
+        if flags.contains("\\forwarded") || flags.contains("$forwarded") {
             normalized.insert("$forwarded".to_string());
         }
-        if flags.contains("\\draft") || flags.contains("\\Draft") {
+        if flags.contains("\\draft") {
             normalized.insert("$draft".to_string());
         }
-        if flags.contains("$forwarded") || flags.contains("$Forwarded") {
-            normalized.insert("$forwarded".to_string());
-        }
-        if flags.contains("$Important") {
+        if flags.contains("$important") {
             normalized.insert("$important".to_string());
         }
     }
@@ -1392,8 +1405,8 @@ mod tests {
     };
     use crate::bifrost::consumer::BifrostProviderKind;
     use bifrost_types::{
-        AccountId, Address, Change, ContainerId, Importance, Message, ObjectChange,
-        ObjectChangeKind, ObjectId, ScopeChange, ScopeChangeKind, ThreadId,
+        AccountId, Address, Change, Importance, Message, ObjectChange, ObjectChangeKind, ObjectId,
+        ScopeChange, ScopeChangeKind, ThreadId,
     };
     use common::types::{FolderKind, ImportanceLevel, LabelKind, SystemFolderId};
     use std::collections::{HashMap, HashSet};
@@ -1495,7 +1508,9 @@ pngbytes\r\n\
             reply_to: Vec::new(),
             subject: Some("Re: IMAP".to_string()),
             date: Some(UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000)),
-            containers: vec![ContainerId("INBOX".to_string())],
+            memberships: vec![bifrost_types::MembershipScope::Folder(
+                bifrost_types::FolderId("INBOX".to_string()),
+            )],
             flags: ["\\seen", "\\flagged", "\\answered", "$Forwarded", "project"]
                 .into_iter()
                 .map(str::to_string)
@@ -1664,8 +1679,10 @@ pngbytes\r\n\
             reply_to: Vec::new(),
             subject: Some("Graph mapping".to_string()),
             date: None,
-            containers: vec![ContainerId("graph-inbox-native".to_string())],
-            flags,
+            memberships: vec![bifrost_types::MembershipScope::Folder(
+                bifrost_types::FolderId("graph-inbox-native".to_string()),
+            )],
+            flags: flags.into_iter().collect(),
             importance: Importance::High,
             body_text: Some("body".to_string()),
             body_html: None,
@@ -1708,7 +1725,7 @@ pngbytes\r\n\
                 .any(|keyword| keyword.starts_with("category:"))
         );
         assert!(!row.keywords.iter().any(|keyword| keyword.starts_with('\\')));
-        assert!(row.keywords.contains(&"client-keyword".to_string()));
+        assert!(row.keywords.iter().any(|s| s == "client-keyword"));
     }
 
     #[test]
@@ -1728,14 +1745,13 @@ pngbytes\r\n\
             reply_to: Vec::new(),
             subject: Some("Gmail mapping".to_string()),
             date: None,
-            containers: vec![
-                ContainerId("INBOX".to_string()),
-                ContainerId("IMPORTANT".to_string()),
-                ContainerId("STARRED".to_string()),
-                ContainerId("UNREAD".to_string()),
-                ContainerId("Label_1".to_string()),
-            ],
-            flags,
+            memberships: ["INBOX", "IMPORTANT", "STARRED", "UNREAD", "Label_1"]
+                .into_iter()
+                .map(|id| {
+                    bifrost_types::MembershipScope::Label(bifrost_types::LabelId(id.to_string()))
+                })
+                .collect(),
+            flags: flags.into_iter().collect(),
             importance: Importance::Normal,
             body_text: Some("body".to_string()),
             body_html: None,

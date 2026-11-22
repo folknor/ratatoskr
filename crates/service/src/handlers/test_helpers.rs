@@ -49,7 +49,7 @@ static BIFROST_RESIDENT_TELEMETRY: OnceLock<
 struct BifrostTestSession {
     account_id: String,
     db: service_state::WriteDbState,
-    inject_tx: broadcast::Sender<bifrost_sync::multiplexer::MultiplexerEvent>,
+    inject_tx: broadcast::Sender<bifrost_sync::MultiplexerEvent>,
     _engine: crate::bifrost::BifrostSyncEngine,
 }
 
@@ -609,14 +609,13 @@ pub(super) async fn bifrost_inject_batch_handle(
         page_boundary: bifrost_types::PageBoundary::Page,
         server_latency: Duration::from_millis(0),
     };
-    let event = bifrost_sync::multiplexer::MultiplexerEvent {
-        scope: scope.clone(),
-        event: Arc::new(bifrost_types::SyncEvent::Batch(batch)),
-        checkpoint,
-        // Injected directly into the consumer, bypassing the engine's writer,
-        // so there is no publication to name and no coverage claim to apply.
-        publication: None,
-    };
+    // Injected directly into the consumer, bypassing the engine's writer, so
+    // there is no ack token to mint and no coverage claim to apply.
+    let mut event = bifrost_sync::MultiplexerEvent::unacked(
+        bifrost_sync::EventScope::Cursor(scope.clone()),
+        Arc::new(bifrost_types::SyncEvent::Batch(batch)),
+    );
+    event.checkpoint = checkpoint;
     // A CrashBeforeAck hook exits the drive task between the search flush
     // and the ack, so the cursor advance never lands. Read the armed hook
     // BEFORE injecting (the consumer `take`s it while processing, so a
@@ -690,11 +689,11 @@ fn synthetic_change_checkpoint(
         scope,
         server_state: bifrost_types::OpaqueChangeState {
             protocol: bifrost_types::ProtocolKind::Jmap,
-            envelope_version: 1,
+            envelope_version: bifrost_types::PayloadVersion::new(1),
             bytes,
         },
         advanced_through: None,
-        envelope_version: 1,
+        envelope_version: bifrost_types::TraitEnvelopeVersion::new(1),
     })
 }
 

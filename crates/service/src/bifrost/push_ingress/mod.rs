@@ -4,9 +4,8 @@ pub mod webhook;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use bifrost_types::{
-    AccountId, HintPayload, InvalidationHint, InvalidationSink, PushSource, SinkPush, WatchEvent,
-};
+use bifrost_sync::{InvalidationSink, SinkPush, WatchEvent};
+use bifrost_types::{AccountId, HintPayload, InvalidationHint, PushSource};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -167,7 +166,8 @@ impl PushIngress {
 mod tests {
     use std::sync::Mutex as StdMutex;
 
-    use bifrost_types::{AccountId, WatchEvent};
+    use bifrost_sync::WatchEvent;
+    use bifrost_types::AccountId;
 
     use super::*;
 

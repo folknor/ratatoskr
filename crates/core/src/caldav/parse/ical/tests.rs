@@ -4,7 +4,7 @@ use super::*;
 /// expectations below readable as dates rather than epoch integers.
 fn utc_ts(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> i64 {
     jiff::tz::TimeZone::UTC
-        .to_zoned(jiff::civil::datetime(year, month, day, hour, minute, 0, 0))
+        .to_zoned_datetime(jiff::civil::datetime(year, month, day, hour, minute, 0, 0))
         .expect("valid UTC instant")
         .timestamp()
         .as_second()

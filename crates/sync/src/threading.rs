@@ -677,9 +677,9 @@ mod tests {
         let threads = build_threads(&messages);
         assert_eq!(threads.len(), 1);
         assert_eq!(threads[0].message_ids.len(), 3);
-        assert!(threads[0].message_ids.contains(&"la".to_string()));
-        assert!(threads[0].message_ids.contains(&"lb".to_string()));
-        assert!(threads[0].message_ids.contains(&"lc".to_string()));
+        assert!(threads[0].message_ids.iter().any(|s| s == "la"));
+        assert!(threads[0].message_ids.iter().any(|s| s == "lb"));
+        assert!(threads[0].message_ids.iter().any(|s| s == "lc"));
     }
 
     #[test]
@@ -894,7 +894,7 @@ mod tests {
         let new_msgs = vec![msg("l2", "new@host", None, None, Some("New topic"), 2000)];
         let result = update_threads(&existing, &new_msgs);
         assert_eq!(result.len(), 1);
-        assert!(result[0].message_ids.contains(&"l2".to_string()));
+        assert!(result[0].message_ids.iter().any(|s| s == "l2"));
         assert_ne!(result[0].thread_id, "imap-thread-abc");
     }
 
@@ -917,7 +917,7 @@ mod tests {
         let result = update_threads(&existing, &new_msgs);
         assert_eq!(result.len(), 1);
         assert_eq!(result[0].thread_id, existing_thread_id);
-        assert!(result[0].message_ids.contains(&"l1".to_string()));
-        assert!(result[0].message_ids.contains(&"l2".to_string()));
+        assert!(result[0].message_ids.iter().any(|s| s == "l1"));
+        assert!(result[0].message_ids.iter().any(|s| s == "l2"));
     }
 }

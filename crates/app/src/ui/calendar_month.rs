@@ -124,8 +124,8 @@ pub fn build_month_grid(
             // which derives the same span locally. The chrono-era UTC read
             // could place a late-evening event on a different grid day than
             // the other rendering path.
-            let event_start = start_dt.to_zoned(TimeZone::system()).date();
-            let event_end = end_dt.to_zoned(TimeZone::system()).date();
+            let event_start = start_dt.to_zoned_datetime(TimeZone::system()).date();
+            let event_end = end_dt.to_zoned_datetime(TimeZone::system()).date();
             for day in &mut week {
                 if day.date >= event_start && day.date <= event_end {
                     day.events.push(MonthEvent {

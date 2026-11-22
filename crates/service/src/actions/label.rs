@@ -646,7 +646,20 @@ pub(crate) async fn create_label(
         )
         .await
     {
-        Ok(id) => id.0,
+        Ok(created) => match created.into_parts() {
+            (Some(id), _) => id.0,
+            // Acknowledged but unidentified: the label exists remotely, so
+            // this is a success. With no native id there is no local row to
+            // mint; the next container sync folds the label in.
+            (None, warnings) => {
+                for warning in &warnings {
+                    log::warn!("label created without identity: {warning:?}");
+                }
+                let outcome = ActionOutcome::Success;
+                mlog.emit(&outcome);
+                return (outcome, None);
+            }
+        },
         Err(error) => {
             let outcome = ActionOutcome::Failed {
                 error: engine_error_to_action_error(error),

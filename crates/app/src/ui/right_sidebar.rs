@@ -2,7 +2,7 @@ use iced::widget::{Space, button, column, container, scrollable, text};
 use iced::{Element, Length, Padding};
 use jiff::civil::Date as NaiveDate;
 use jiff::tz::TimeZone;
-use jiff::{Timestamp, Zoned};
+use jiff::{Timestamp, ZonedDateTime};
 
 use crate::Message;
 use crate::db::Thread;
@@ -48,7 +48,7 @@ pub fn view<'a>(open: bool, data: &RightSidebarData<'a>) -> Element<'a, Message>
 }
 
 fn calendar_section(cal: &CalendarState) -> Element<'_, Message> {
-    let today = Zoned::now().date();
+    let today = ZonedDateTime::now().date();
 
     let mini = calendar_month::mini_month(
         cal.mini_month_year,
@@ -69,7 +69,7 @@ fn calendar_section(cal: &CalendarState) -> Element<'_, Message> {
 
 /// Show today's calendar events as a compact time + title list.
 fn agenda_section(cal: &CalendarState) -> Element<'_, Message> {
-    let today = Zoned::now().date();
+    let today = ZonedDateTime::now().date();
     let today_events = events_for_date(&cal.events, today);
 
     let body: Element<'_, Message> = if today_events.is_empty() {
@@ -194,8 +194,8 @@ fn events_for_date(
             // `CalendarState::rebuild_view_data`, which derives the same span
             // locally. The chrono-era UTC read put a late-evening event on
             // the wrong day for any non-UTC user.
-            let start_date = start_dt.to_zoned(TimeZone::system()).date();
-            let end_date = end_dt.to_zoned(TimeZone::system()).date();
+            let start_date = start_dt.to_zoned_datetime(TimeZone::system()).date();
+            let end_date = end_dt.to_zoned_datetime(TimeZone::system()).date();
             date >= start_date && date <= end_date
         })
         .collect()
@@ -206,7 +206,7 @@ fn format_time_range(start: i64, end: i64) -> String {
     let local = |seconds: i64| {
         Timestamp::from_second(seconds)
             .ok()
-            .map(|ts| ts.to_zoned(TimeZone::system()))
+            .map(|ts| ts.to_zoned_datetime(TimeZone::system()))
     };
     match (local(start), local(end)) {
         (Some(s), Some(e)) => format!("{} \u{2013} {}", s.strftime("%H:%M"), e.strftime("%H:%M")),

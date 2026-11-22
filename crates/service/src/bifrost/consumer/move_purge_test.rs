@@ -136,22 +136,17 @@ fn folder_email_scope(folder: &str) -> CursorScope {
     }
 }
 
-fn batch_event(
-    scope: CursorScope,
-    items: Vec<Change>,
-) -> bifrost_sync::multiplexer::MultiplexerEvent {
-    bifrost_sync::multiplexer::MultiplexerEvent {
-        scope,
-        event: Arc::new(SyncEvent::Batch(Batch {
+fn batch_event(scope: CursorScope, items: Vec<Change>) -> bifrost_sync::MultiplexerEvent {
+    bifrost_sync::MultiplexerEvent::unacked(
+        bifrost_sync::EventScope::Cursor(scope),
+        Arc::new(SyncEvent::Batch(Batch {
             bytes_in: 0,
             checkpoint: None,
             items,
             page_boundary: PageBoundary::Page,
             server_latency: Duration::from_millis(0),
         })),
-        checkpoint: None,
-        publication: None,
-    }
+    )
 }
 
 async fn count_messages(state: &WriteDbState, id: &'static str) -> i64 {

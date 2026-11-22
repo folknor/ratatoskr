@@ -181,7 +181,20 @@ pub(crate) async fn create_folder(
         )
         .await
     {
-        Ok(id) => id.0,
+        Ok(created) => match created.into_parts() {
+            (Some(id), _) => id.0,
+            // Acknowledged but unidentified: the folder exists remotely, so
+            // this is a success. With no native id there is no local row to
+            // mint; the next container sync folds the folder in.
+            (None, warnings) => {
+                for warning in &warnings {
+                    log::warn!("folder created without identity: {warning:?}");
+                }
+                let outcome = ActionOutcome::Success;
+                mlog.emit(&outcome);
+                return (outcome, None);
+            }
+        },
         Err(error) => {
             let outcome = ActionOutcome::Failed {
                 error: engine_error_to_action_error(error),

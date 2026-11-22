@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
-use jiff::{Span, Timestamp, Zoned};
+use jiff::{Span, Timestamp, ZonedDateTime};
 
 use crate::ui::calendar_month;
 use crate::ui::calendar_time_grid;
@@ -358,7 +358,7 @@ fn local_midnight_unix(date: Date) -> i64 {
     // springs forward at 00:00, but the API permits it): the gap is resolved
     // by shifting past it rather than by falling back to a UTC reading.
     TimeZone::system()
-        .to_zoned(date.at(0, 0, 0, 0))
+        .to_zoned_datetime(date.at(0, 0, 0, 0))
         .map_or(0, |zoned| zoned.timestamp().as_second())
 }
 
@@ -406,7 +406,7 @@ impl CalendarState {
 
     /// Create calendar state with a specific default view (read from settings).
     pub fn with_default_view(default_view: CalendarView) -> Self {
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         let month_grid = calendar_month::build_month_grid(
             year_of(today),
             month_of(today),
@@ -457,13 +457,13 @@ impl CalendarState {
             .and_then(|d| d.checked_sub(Span::new().months(1)).ok())
             .unwrap_or_else(|| {
                 first_day_of_month(self.mini_month_year, self.mini_month_month)
-                    .unwrap_or_else(|| Zoned::now().date())
+                    .unwrap_or_else(|| ZonedDateTime::now().date())
             });
         let next = first_day_of_month(self.mini_month_year, self.mini_month_month)
             .and_then(|d| d.checked_add(Span::new().months(2)).ok())
             .unwrap_or_else(|| {
                 first_day_of_month(self.mini_month_year, self.mini_month_month)
-                    .unwrap_or_else(|| Zoned::now().date())
+                    .unwrap_or_else(|| ZonedDateTime::now().date())
             });
         // Anchor in the host zone. The window is approximate by design so
         // a host-zone offset of a few hours doesn't matter; the exact
@@ -560,7 +560,7 @@ impl CalendarState {
 
     /// Jump to today, updating both selected date and mini-month.
     pub fn go_to_today(&mut self) {
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
         self.selected_date = today;
         self.mini_month_year = year_of(today);
         self.mini_month_month = month_of(today);
@@ -571,15 +571,15 @@ impl CalendarState {
     /// Call after any state change (date, view, events loaded).
     pub fn rebuild_view_data(&mut self) {
         let events = &self.events;
-        let today = Zoned::now().date();
+        let today = ZonedDateTime::now().date();
 
         self.dates_with_events.clear();
         for e in events {
             if let Ok(start_dt) = Timestamp::from_second(e.start_time) {
                 let zone = TimeZone::system();
-                let start_date = start_dt.to_zoned(zone.clone()).date();
+                let start_date = start_dt.to_zoned_datetime(zone.clone()).date();
                 let end_dt = Timestamp::from_second(e.end_time)
-                    .map(|ts| ts.to_zoned(zone).date())
+                    .map(|ts| ts.to_zoned_datetime(zone).date())
                     .unwrap_or(start_date);
                 let mut d = start_date;
                 while d <= end_dt {

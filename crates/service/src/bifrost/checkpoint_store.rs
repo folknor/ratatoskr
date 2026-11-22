@@ -475,7 +475,6 @@ fn object_type_to_key(ty: ObjectType) -> Result<&'static str, Error> {
         ObjectType::Email => Ok("email"),
         ObjectType::Mailbox => Ok("mailbox"),
         ObjectType::Thread => Ok("thread"),
-        ObjectType::Event => Ok("event"),
         ObjectType::Contact => Ok("contact"),
         ObjectType::EmailSubmission => Ok("email-submission"),
         ObjectType::CalendarEvent => Ok("calendar-event"),
@@ -492,10 +491,11 @@ fn object_type_from_key(key: &str) -> Result<ObjectType, Error> {
         "email" => Ok(ObjectType::Email),
         "mailbox" => Ok(ObjectType::Mailbox),
         "thread" => Ok(ObjectType::Thread),
-        "event" => Ok(ObjectType::Event),
         "contact" => Ok(ObjectType::Contact),
         "email-submission" => Ok(ObjectType::EmailSubmission),
-        "calendar-event" => Ok(ObjectType::CalendarEvent),
+        // `event` is the key of the former `ObjectType::CalendarEvent`, which bifrost
+        // folded into `CalendarEvent`; rows written under it still decode.
+        "calendar-event" | "event" => Ok(ObjectType::CalendarEvent),
         "contact-group" => Ok(ObjectType::ContactGroup),
         _ => Err(Error::CheckpointStore(format!(
             "unknown object type tag: {key}"
@@ -511,7 +511,7 @@ mod tests {
     use bifrost_sync::InMemoryCheckpointStore;
     use bifrost_types::{
         BackfillProgress, FolderId, OpaqueChangeState, OpaqueProgressBytes, Partition,
-        ProtocolKind, QueryId,
+        PayloadVersion, ProtocolKind, QueryId, TraitEnvelopeVersion,
     };
     use db::db::{open_reader_pool, open_writer_pool};
 
@@ -815,9 +815,8 @@ mod tests {
     #[tokio::test]
     async fn ledger_survives_a_store_restart() {
         use bifrost_types::{
-            AccountErrorBuilder, AccountErrorKind, Cause, CoverageDomain, DiagnosticText,
-            InventoryCoverageReport, InventoryObligation, ObjectId, ObligationKey, RequestCause,
-            RequestErrorKind,
+            AccountErrorBuilder, CoverageDomain, DiagnosticText, InventoryCoverageReport,
+            InventoryObligation, ObjectId, ObligationKey, PrimaryCause, RequestCause,
         };
 
         let (writer, reader, dir) = test_dbs("ledger_restart");
@@ -825,12 +824,9 @@ mod tests {
         let account = AccountId("acct-a".to_string());
         let scope = CursorScope::Type(ObjectType::Email);
 
-        let error = AccountErrorBuilder::new(
-            AccountErrorKind::Request(RequestErrorKind::Malformed),
-            Cause::Request(RequestCause::Malformed {
-                detail: DiagnosticText::support_only("unrepresentable"),
-            }),
-        )
+        let error = AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::Malformed {
+            detail: DiagnosticText::support_only("unrepresentable"),
+        }))
         .try_build()
         .expect("valid account error classification");
         let mut ledger = DebtLedger::new();
@@ -844,7 +840,8 @@ mod tests {
                     repair: Vec::new(),
                 }],
             ),
-            1,
+            // Proof orders are minted only by the coverage owner.
+            bifrost_sync::cursor::PendingCoverage::new().next_generation(),
             0,
         );
         assert!(!ledger.is_empty(), "the staged ledger must carry debt");
@@ -1035,7 +1032,6 @@ mod tests {
             ObjectType::Email,
             ObjectType::Mailbox,
             ObjectType::Thread,
-            ObjectType::Event,
             ObjectType::Contact,
             ObjectType::EmailSubmission,
             ObjectType::CalendarEvent,
@@ -1053,11 +1049,11 @@ mod tests {
             scope,
             server_state: OpaqueChangeState {
                 protocol,
-                envelope_version: u32::from(marker) + 100,
+                envelope_version: PayloadVersion::new(u32::from(marker) + 100),
                 bytes: vec![marker, marker.saturating_add(1)],
             },
             advanced_through: advanced.map(OpaqueProgressBytes),
-            envelope_version: 1,
+            envelope_version: TraitEnvelopeVersion::new(1),
         }
     }
 
@@ -1075,7 +1071,7 @@ mod tests {
                 items_done,
                 items_estimated: Some(items_done.saturating_add(100)),
             },
-            envelope_version: 1,
+            envelope_version: TraitEnvelopeVersion::new(1),
         }
     }
 

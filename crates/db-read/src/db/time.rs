@@ -38,7 +38,7 @@ pub fn resolve_local_to_timestamp(naive: civil::DateTime, tz: &TimeZone) -> Opti
     // blocks) are never ambiguous and never have gaps, so the disambiguation
     // below is a no-op for them. The general path is correct; do not
     // special-case fixed offsets.
-    tz.to_zoned(naive)
+    tz.to_zoned_datetime(naive)
         .ok()
         .map(|zoned| zoned.timestamp().as_second())
 }
@@ -55,7 +55,7 @@ mod tests {
     /// each expectation as "this UTC wall clock" rather than a bare epoch int.
     fn utc_ts(year: i16, month: i8, day: i8, hour: i8, minute: i8) -> i64 {
         TimeZone::UTC
-            .to_zoned(civil::datetime(year, month, day, hour, minute, 0, 0))
+            .to_zoned_datetime(civil::datetime(year, month, day, hour, minute, 0, 0))
             .expect("valid UTC instant")
             .timestamp()
             .as_second()
