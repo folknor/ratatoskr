@@ -1,8 +1,6 @@
 # Service test harness
 
-Lua-driven test runtime for Service IO-boundary tests. Lives in ratatoskr's `app` crate; orchestrated from outside by brokkr. Remaining harness work is in the root `TODO.md`.
-
-The architecture is mirrored on the brokkr side as `notes/ratatoskr-service-harness.md` in the brokkr repository. Both documents stay in sync; this one is authoritative for the ratatoskr side.
+Lua-driven test runtime for Service IO-boundary tests. Lives in ratatoskr's `app` crate; orchestrated by the in-tree `tools/harness` tool, run through `brokkr run`. Remaining harness work is in the root `TODO.md`.
 
 The target cohort is Service tests that start the Service behind an **OS-level IO boundary** - a subprocess - and then wait on boot, dispatch, drain, crash, or framing behaviour. The wall-clock-timeout and child-exit-race failure modes that motivate the harness only apply when there's a real child process to race against.
 
@@ -24,72 +22,57 @@ Four failure modes break Service IO-boundary testing under a plain `#[tokio::tes
 
 The harness fixes these by making waits deterministic by construction and by preserving a self-contained artefact directory on failure.
 
-## Brokkr context
+## Three pieces
 
-Brokkr is a single-binary Rust dev tool, **external to ratatoskr** - its source lives in a separate repository and it is installed via `cargo install --path ~/Programs/brokkr`. It is not a ratatoskr crate, not a workspace member, and not a build dependency. From ratatoskr's side, brokkr is a binary on `$PATH` invoked from any project root. Brokkr reads `./brokkr.toml` to detect the active project and exposes project-gated commands tagged `[ratatoskr]`. The harness commands (`service`, `sync`) are an extension of that surface.
+The harness used to be orchestrated by project-specific brokkr commands. Those are retired; every piece is now ratatoskr's, and brokkr contributes only generic commands (`run`, `bench`, `results`):
 
-## Brokkr / ratatoskr split
-
-Two repositories. Ratatoskr's `app` crate hosts the Lua VM and the `ServiceClient` userdata bindings (the runtime); brokkr orchestrates from outside (build, spawn, artefact dir, history). Concretely:
+1. **The runtime** - `ratatoskr --test-harness SCRIPT`, in `app`'s harness module (`crates/app/src/harness/`). The dellingr Lua VM, the `ServiceClient` userdata, the `harness.*` primitives, the runtime-owned artefact writers, and the saehrimnir mock lifecycle (`mock.rs`).
+2. **The tool** - `tools/harness` (package `ratatoskr-harness`, bin `harness`). Script discovery and frontmatter, list tables, single runs, soak (`-N`) and suite runners, per-run artefact dirs, `mock-serve`, and the gate verdicts. A root workspace member that nothing depends on. It never builds: `brokkr run --with ratatoskr` builds the binary under test and passes its path in `BROKKR_WITH_EXE` (a program under `brokkr run` cannot build itself).
+3. **The bench** - `[bench.sync]` in `brokkr.toml`, script `tools/benches/sync.lua`. One iteration runs one sync-harness script; brokkr stores the run in its bench store.
 
 ```
-brokkr service foo.lua
+brokkr run --profile harness --with ratatoskr harness -- sync foo.lua
     |
-    +-- builds [ratatoskr.harness].package (defaults: binary=package, dev profile per debug=true)
-    +-- allocates .brokkr/ratatoskr/<test>/run-N/ as artefact dir
-    +-- spawns: <project_root>/<target>/<profile>/<binary> --test-harness foo.lua
-    |       env: BROKKR_HARNESS_ARTEFACT_DIR=<artefact dir>
-    |            BROKKR_TEST_BIN_DIR=<bin dir>
-    +-- waits for child exit (sync, std::process::Command-level)
-    +-- preserves artefact dir on failure / non-zero exit
+    +-- brokkr builds `ratatoskr` (harness profile), then the tool
+    +-- tool allocates target/harness-runs/sync/<test>/run-N/
+    +-- tool spawns: <BROKKR_WITH_EXE> --test-harness foo.lua   (own process group)
+    |       env: RATATOSKR_HARNESS_ARTEFACT_DIR=<run dir>
+    |            RATATOSKR_HARNESS_BIN_DIR=<dir of the binary>
+    |            RATATOSKR_HARNESS_MOCK_BINARY / _FIXTURES_DIR   (fixture scripts only)
+    +-- runtime starts saehrimnir for `-- fixture:`, exports RATATOSKR_TEST_*_ENDPOINT,
+    |   runs the script, tears the mock down
+    +-- tool preserves the run dir on failure / non-zero exit
 ```
 
-Inside `app --test-harness`:
-
-```
-+-- dellingr Lua VM
-+-- ServiceClient / SpawnEvent / ClientError userdata
-+-- harness.* primitives (kill, pid_is_alive, http_*, marker, summary, ...)
-+-- artefact writers (frames.jsonl, events.jsonl, steps.jsonl,
-    proc-*.txt, data-dir/, service.stderr, runtime-outcome.json) into
-    BROKKR_HARNESS_ARTEFACT_DIR
-```
-
-Brokkr's responsibilities at a glance: project gating + CLI surface, self-contained build of `[ratatoskr.harness].package` (no `[[check]]` cross-reference - bare `brokkr check` is blind to orchestration blocks), subprocess spawn + capture at `std::process::Command::output()` concurrency, per-run artefact directory lifecycle, script discovery (recursive over `crates/app/tests/service-harness/**/*.lua` with frontmatter parsing), soak (`-N`) and serial suite runners, history-DB recording, and an optional sidecar `/proc` profiler. None of this machinery is part of the harness contract - see Contract surface below.
+Why the mock moved into the runtime: a brokkr script bench runs one child at a time and waits for it, so nothing outside the harness binary could keep saehrimnir alive beside it. Putting the lifecycle in the runtime gives the tool and the bench one code path.
 
 ## Dependency direction
 
-**Both directions are off the table for source-level deps.** Ratatoskr must not depend on brokkr; brokkr must not depend on ratatoskr. Cross-process communication is by subprocess spawn + env vars only.
+**No source-level deps across the brokkr boundary.** Ratatoskr does not depend on brokkr and brokkr does not depend on ratatoskr; the contract is argv, env vars, exit status, files, and `brokkr results UUID --json` (`brokkr man results json`, schema `brokkr-results-run`). `tools/harness/src/gate/results_json.rs` is the only file that parses that document; it refuses a version it does not know.
 
-The Lua VM and `ServiceClient` userdata bindings live in ratatoskr's `app` crate (already where `ServiceClient` is defined); ratatoskr takes an unconditional `dellingr` dep and exposes the runtime via `app --test-harness`. Brokkr orchestrates only: project gating, self-contained orchestration build, lockfile, per-run artefact-dir lifecycle, history-DB recording, soak/suite. Brokkr ships zero ratatoskr or dellingr deps; brokkr stays sync (no tokio).
+Inside ratatoskr, the tool and the app do not depend on each other either: the tool reaches the runtime only by spawning the binary. The few pieces both need (fixture resolution, the readiness-sentinel parse, the endpoint registry) are deliberately duplicated in `crates/app/src/harness/mock.rs` and `tools/harness/src/protocol.rs` to keep the two crate graphs separate.
 
-The harness needs `ServiceClient`'s typed classification (boot exit codes, `ClientError` variants, `SchemaVersionChanged { was, now }`, generation-tag tracking on notifications) - hundreds of lines of stateful protocol logic. Embedding it in brokkr would force tokio in and either a heavy `app`-crate dep or a parallel JSON-RPC client implementation. Hosting the VM in ratatoskr keeps the protocol logic where the protocol is.
+The harness needs `ServiceClient`'s typed classification (boot exit codes, `ClientError` variants, `SchemaVersionChanged { was, now }`, generation-tag tracking on notifications) - hundreds of lines of stateful protocol logic. Hosting the VM in `app` keeps the protocol logic where the protocol is.
 
 `ServiceClient` stays in `app`. A slim `crates/service-client` carve-out is a compile-time-hygiene refactor, not a correctness requirement; revisit only if a second crate genuinely needs the client API or compile-time profiling shows pressure.
 
 ## Contract surface
 
-**What brokkr passes the harness binary at spawn:**
+**What the runtime reads** (unset and empty are the same):
 
-- Argv: `app --test-harness <script.lua>` (script path; brokkr resolves it relative to the project root before passing).
-- Env var `BROKKR_HARNESS_ARTEFACT_DIR` - absolute path to the per-run artefact directory (brokkr creates it before spawning).
-- Env var `BROKKR_TEST_BIN_DIR` - absolute path to the directory containing the built `ratatoskr` binary. The parent-death test helper is a hidden mode of that same binary (`ratatoskr --parent-death-helper <service_binary> <data_dir>`), not a separate sibling executable - the harness build emits only the one configured `binary`, so folding the helper in keeps the capability from silently going missing when no separate helper bin is built.
-- The harness binary's stdout/stderr are piped by brokkr; brokkr writes them to `binary-stdout.log` and `binary-stderr.log` in the artefact dir after the process exits. The runtime can `println!` for human-readable progress, but that is not a structured protocol.
+- Argv: `ratatoskr --test-harness <script.lua>`.
+- `RATATOSKR_HARNESS_ARTEFACT_DIR` - the per-run artefact directory. Falls back to `BROKKR_HARNESS_ARTEFACT_DIR`, then `target/service-harness-PID`.
+- `RATATOSKR_HARNESS_BIN_DIR` - the directory holding the `ratatoskr` binary. Falls back to `BROKKR_TEST_BIN_DIR` (which `brokkr test` still sets), then `current_exe()` - which is what a bench gets, since its child runs a snapshot copy. The parent-death test helper is a hidden mode of that same binary (`ratatoskr --parent-death-helper <service_binary> <data_dir>`), not a separate sibling executable, so the capability cannot go missing when no separate helper bin is built.
+- `RATATOSKR_HARNESS_MOCK_BINARY` and `RATATOSKR_HARNESS_FIXTURES_DIR` - when the first is set and the script declares `-- fixture: NAME`, the runtime starts saehrimnir before any thread exists: `--fixture PATH --readiness-file ARTEFACT/mock/readiness`, stderr to `ARTEFACT/mock/stderr.log`, readiness polled every 50 ms for up to 10 s. It then exports `RATATOSKR_TEST_*_ENDPOINT` into its own environment, so the Service child inherits them, and tears the mock down on every exit path (SIGTERM to its process group, 1.5 s, SIGKILL). On Linux the mock also gets `PR_SET_PDEATHSIG`, so a killed harness cannot orphan it. Without the mock binary variable a fixture is ignored, as it always was.
+- `RATATOSKR_HARNESS_SUMMARY_FILE` - also write the script's `write_summary()` object here, or `{}` if it never called it. Always written when set.
+- `RATATOSKR_HARNESS_RESULT_FILE` - always written when set: `{"success", "error", "marker_span_ms", "wall_ms"}`. `marker_span_ms` follows brokkr's old sync-bench rule: the last `SYNC_START` to the first `SYNC_END` after it, `null` when there is no such pair.
+- `BROKKR_MARKER_FIFO` - when set (a bench sets it), `harness.marker` writes there too.
 
-**What brokkr expects in return:**
+The last two file variables exist for the bench, which can read files only through handles it created beforehand.
 
-- Exit code zero on test pass; non-zero on failure. Brokkr preserves the artefact dir on non-zero (or signal) and deletes it on zero unless the user passed `--keep-artefacts`. There is no other out-of-band signaling - no JSON stdout protocol, no shared memory, no inotify on the artefact dir.
-- Brokkr-owned artefacts (`run.toml`, copied script, `binary-stdout.log`, `binary-stderr.log`, `spawn-error.txt` on spawn failure) are written by brokkr. Runtime-owned artefacts (`frames.jsonl`, `events.jsonl`, `steps.jsonl`, `data-dir/`, `service.stderr`, `runtime-outcome.json`, Service `/proc` snapshots) are written by the harness module. Brokkr preserves but does not parse them in v1.
+**What it returns:** exit code zero on pass, non-zero on failure. There is no other out-of-band signal - no JSON stdout protocol, no shared memory, no inotify on the artefact dir.
 
-**What the harness module does NOT need to interact with:**
-
-- Brokkr's history DB (`.brokkr/results.db`) - brokkr records the run outcome there automatically; the runtime is unaware of it.
-- Brokkr's sidecar `/proc` profiler - reusable later if a script opts into it, but not part of the v1 contract.
-- Brokkr's worktree machinery - worktrees aren't used for harness runs.
-- Brokkr's lockfile coordination - the lock acquires before spawn and releases after wait; the runtime sees neither.
-- Brokkr's source code - the contract is process-level, not source-level.
-
-If you find yourself wanting more from brokkr than argv, env vars, stdout/stderr capture, brokkr-owned artefacts, and exit status, **stop and surface it as an explicit design change** rather than reaching across the contract. Both this document and `notes/ratatoskr-service-harness.md` in the brokkr repo would need to change in lockstep.
+**Who writes what in a run dir:** the tool writes `run.toml`, the copied script, `binary-stdout.log`, `binary-stderr.log` (written live, so a hung run stays inspectable) and `spawn-error.txt` on spawn failure. The runtime writes `frames.jsonl`, `events.jsonl`, `steps.jsonl`, `data-dir/`, `service.stderr`, `runtime-outcome.json`, the Service `/proc` snapshots, `summary.json` and `mock/`.
 
 ## Determinism rule
 
@@ -107,7 +90,7 @@ Backstops are still wall-clock - the harness can't escape physical time entirely
 
 ## Test scripts and the Lua API
 
-Tests are Lua scripts under `crates/app/tests/service-harness/` (and `crates/app/tests/sync-harness/` for provider sync coverage). The VM is `dellingr` (pure Rust, no FFI, no system Lua dep). Adding a test means adding a `.lua` file; no brokkr rebuild, and no harness-module rebuild unless the new test exercises a Lua API surface that does not yet exist.
+Tests are Lua scripts under `crates/app/tests/service-harness/` (and `crates/app/tests/sync-harness/` for provider sync coverage). The VM is `dellingr` (pure Rust, no FFI, no system Lua dep). Adding a test means adding a `.lua` file; no tool rebuild, and no harness-module rebuild unless the new test exercises a Lua API surface that does not yet exist.
 
 `graph-reaction-refresh.lua` uses the test-only `test.graph_aux_pass` request
 (params: `account_id`, `cycle`, `initial_sync_completed`) to seed the
@@ -175,7 +158,7 @@ RATATOSKR_TEST_PEOPLE_ENDPOINT
 RATATOSKR_TEST_GCAL_ENDPOINT
 ```
 
-JMAP endpoints are passed as base URLs and the JMAP client discovers `/.well-known/jmap`; Graph origins map to `/v1.0` and `/beta`; Gmail origins map to `/gmail/v1/users/me`; IMAP and SMTP expect host:port. This lets brokkr pass per-run mock ports without changing persisted account config.
+JMAP endpoints are passed as base URLs and the JMAP client discovers `/.well-known/jmap`; Graph origins map to `/v1.0` and `/beta`; Gmail origins map to `/gmail/v1/users/me`; IMAP and SMTP expect host:port. This lets the runtime pass per-run mock ports without changing persisted account config.
 
 `RATATOSKR_TEST_GRAPH_ENDPOINT` also carries Autodiscover and EWS traffic: `saehrimnir` mounts the POX `/autodiscover/autodiscover.xml` and SOAP `autodiscover.svc` / EWS routes on the same Graph listener in addition to its dedicated EWS listener, and bifrost's Autodiscover / EWS base derives from the Graph api-base override when set, mirroring the existing Gmail / GCAL / People harness-redirect seams. There is no separate EWS env var; a script that needs delegate discovery or public-folder sync reaches both surfaces through the one Graph endpoint.
 
@@ -195,7 +178,7 @@ The B8-groups landing added the directory-group scripts under `crates/app/tests/
 
 ## Deterministic app-data fixtures
 
-Brokkr does not create app-data directories itself - Lua scripts do. `harness.data_dir(suffix, with_key)` creates a per-run app-data directory and, by default, a deterministic non-zero `ratatoskr.key`. The missing-key wedge passes `false`.
+Neither the tool nor the bench creates app-data directories - Lua scripts do. `harness.data_dir(suffix, with_key)` creates a per-run app-data directory and, by default, a deterministic non-zero `ratatoskr.key`. The missing-key wedge passes `false`.
 
 `TestSeedAccount` (and friends) creates accounts, labels, and FK-constrained adjacent rows. This must not rely on the dev app's "wipe and seed on every launch" behavior - some tests need to shut down and respawn against the same data directory.
 
@@ -233,7 +216,7 @@ When failure-triage tooling starts reading these files, factor the schemas into 
 
 ## Failure model
 
-When a test fails, brokkr preserves a self-contained artefact dir at `.brokkr/ratatoskr/<test-name>/<run-N>/`. Brokkr writes the run metadata (`run.toml`, copied script, `binary-stdout.log`, `binary-stderr.log`, `spawn-error.txt`); the runtime writes Service diagnostics:
+When a test fails, the tool preserves a self-contained artefact dir at `target/harness-runs/{service,sync}/<test-name>/run-N/`. The tool writes the run metadata (`run.toml`, copied script, `binary-stdout.log`, `binary-stderr.log`, `spawn-error.txt`); the runtime writes Service diagnostics:
 
 - `frames.jsonl` - every JSON-RPC frame, both directions, timestamped from spawn. Single most useful artefact for drain-ordering / framing bugs.
 - `events.jsonl` - every spawn/runtime event observed (`ChildSpawned`, `BootReady`, `Terminal`).
@@ -243,78 +226,84 @@ When a test fails, brokkr preserves a self-contained artefact dir at `.brokkr/ra
 - `data-dir/` - copy of the test's app-data dir at failure time (SQLite WAL state, lockfile, key file, `clean_shutdown` sentinel).
 - `runtime-outcome.json` - runtime-side exit reason (clean, harness-killed-on-backstop, child-exited, signal, etc.).
 
-On success, the artefact directory is deleted unless `--keep-artefacts` is passed.
+On success, the artefact directory is deleted unless `--keep-artefacts` is passed or the frontmatter sets `preserve_data_dir: on_success_too`. Only the success path ever deletes: an interrupt, a panic or an early return keeps the directory. Delete `target/harness-runs/` to sweep what accumulates.
 
 The data dir copy, protocol/step trace, and `/proc` snapshot for real subprocesses are the pieces of state that today's tokio-test pattern destroys or never records (`DataDirGuard::Drop` / `TestDataDir::Drop` unconditional cleanup; no structured frame/step capture). Recovering them is the largest single jump in debug ergonomics: the difference between "the test hung, re-run with verbose logging" and "the writer task exited at frame 47 while the shutdown handler was awaiting an `ack` that the dispatch loop's in-flight counter shows is still parked at 1."
 
-## Brokkr CLI surface
+## CLI surface
+
+`P` below is `brokkr run --profile harness --with ratatoskr harness --`; a listing
+needs no binary, so plain `brokkr run harness --` does.
 
 ```
-brokkr service                                          # list discovered scripts + frontmatter
-brokkr service <SCRIPT>                                 # run one, PASS/FAIL
-brokkr service <SCRIPT> -N 200                          # single-script soak
-brokkr service <DIR> -N 50                              # cohort cycles
-brokkr service --all [--filter X] [-N 50]               # run everything against one shared build
-brokkr sync                                             # list discovered sync-harness scripts
-brokkr sync <SCRIPT>                                    # run one, PASS/FAIL
-brokkr sync --all [--filter X] [--include-ignored]      # run every discovered script
-brokkr sync <SCRIPT> --bench [N]                        # measure one (N defaults to 3)
-brokkr sync <SCRIPT> --gate <name> --bench [N]          # measure against a checked-in gate
-brokkr sync --gate all --bench [N]                      # sweep every configured gate
+brokkr run harness -- service                           # list discovered scripts + frontmatter
+P service <SCRIPT>                                      # run one, PASS/FAIL
+P service <SCRIPT> -N 200                               # single-script soak
+P service <DIR> -N 50                                   # cohort cycles
+P service --all [--filter X] [-N 50]                    # run everything
+brokkr run harness -- sync                              # list discovered sync-harness scripts
+P sync <SCRIPT>                                         # run one, PASS/FAIL
+P sync --all [--filter X] [--include-ignored]           # run every discovered script
+brokkr run harness -- mock-serve --fixture NAME         # saehrimnir in the foreground
+brokkr bench sync --script <SCRIPT> [--iterations N]    # measure one (3 iterations by default)
+brokkr run harness -- gate check <NAME> <UUID>          # judge a stored run against its gate
+brokkr run harness -- gate baseline <NAME> <UUID>       # snapshot a run as this host's baseline
+brokkr run harness -- gate list                         # gates and their baseline state
 ```
 
-Brokkr does not embed the Lua VM or `ServiceClient`; it never speaks JSON-RPC over the wire.
+The tool does not embed the Lua VM or `ServiceClient`; it never speaks JSON-RPC.
 
-Both harness commands collapsed a former three-command surface into one, following brokkr's
-bare-is-an-index convention (like `results`, `man`, `deps`): bare lists, a `SCRIPT` argument
-runs, `--all` sweeps. The old names are gone, not aliased.
+- Run-shape flags (`-N`, `--keep-going`, `--keep-artefacts`) need a `SCRIPT` or `--all`;
+  `--filter` and `--include-ignored` need `--all`. The profile is chosen on `brokkr run`,
+  not by the tool.
+- `service` cohorts stop at the first failure unless `--keep-going`. `sync --all` always
+  keeps going: each script gets its own run dir, so a later failure cannot clobber an
+  earlier one's triage artefacts.
+- `--filter` substring-matches the discovered script name, not its path. Scripts carrying
+  `expected: ignored` are skipped unless `--include-ignored`. An empty discovery directory, or
+  a filter that matches nothing, is a hard error.
+- Every fixture-backed run starts its own saehrimnir, including a service cohort's scripts:
+  there is no mock shared across scripts or bench iterations, so every run sees the fixture
+  fresh, at the price of the mock's startup each time.
+- On SIGINT or SIGTERM (which `brokkr run` forwards) the running harness child's process
+  group gets SIGTERM, then SIGKILL after one second, and the tool exits 130 with the artefact
+  dir kept.
 
-- `brokkr service` replaced `service-test` / `service-suite` / `service-list` (brokkr
-  `acd89f6`). Flags keep their meanings (`-N`, `--filter`, `--keep-going`,
-  `--include-ignored`, `--keep-artefacts`, `--debug`/`--release`) but are parse-time
-  enforced: run-shape flags require a `SCRIPT` or `--all`, and `--filter` /
-  `--include-ignored` require `--all`. Service runs were never recorded in `results.db`, and
-  artefact layout, ceiling semantics, fixture lifecycle, and the stop-on-first-failure
-  cohort default are all unchanged. Cohort output is ONE line per run -
-  `[cycle c/C][N/total] PASS <name> in Xms` as each script exits; the per-script
-  `running <name>` pre-line and the `harness build ok` echo are gone, so a hung script is
-  silent until its ceiling fires. Use `brokkr lock` from another shell for live progress
-  plus the PID. See `brokkr man service`.
-- `brokkr sync` replaced `sync-list` / `sync-smoke` / `sync-bench`. Its `--all` sweep builds
-  the harness once before the loop (formerly one no-op cargo invocation per script - about a
-  minute of a 160-script sweep) and prints the same one `name: PASS/FAIL` line per script;
-  the exit error names failures without repeating their messages. See `brokkr man sync`.
+### Benches and gates
 
-- `--all [--filter X] [--include-ignored]` is the unmeasured sweep - the sync counterpart to
-  `service --all`. Discovery walks `[ratatoskr] sync_script_dir` (default
-  `crates/app/tests/sync-harness`). `--filter` substring-matches the discovered script name,
-  not its path. Scripts carrying `ignored` frontmatter are skipped unless `--include-ignored`
-  is passed. An empty discovery directory, or a `--filter` that matches nothing, is a hard
-  error. Each script gets its own run dir, so KEEP-GOING is the default here - the opposite of
-  `service --all` - because a later script's failure cannot clobber an earlier one's triage
-  artefacts. `--all` conflicts with a `SCRIPT` argument and with `--bench` (best-of-N across
-  unrelated scripts is meaningless).
-- `--bench [N]` measures one script (bare `--bench` defaults to N=3). `--force` and
-  `--commit <REF>` both require `--bench`. `--debug` / `--release` are mutually exclusive.
-- `--gate <name>|all` requires `--bench` - a gate rule compares measured numbers, so an
-  unmeasured run has nothing to evaluate against. `--gate all` sweeps every gate configured
-  under `[ratatoskr.gate.*]` in name order (stable reports); passing a `SCRIPT` alongside
-  `--gate all` is an error, since each gate already supplies its own script from config. Every
-  gate's script is existence-checked up front, before anything builds, so a typo in a late gate
-  surfaces immediately rather than after a long sweep. A breach does not stop a `--gate all`
-  sweep - all failures are collected and reported, exit non-zero. `--gate all` composes with
-  `--commit` (the worktree wraps the whole sweep, for bisecting every gate at one ref),
-  `--force`, `--keep-artefacts`, and `--debug`/`--release`.
-- `--as-baseline` requires `--gate` and is hard-refused with `--gate all` (before any build) -
-  repinning is a per-gate decision, and a cohort rebase would re-anchor every baseline-relative
-  rule at once onto whatever the tree happens to measure, with no per-gate pause to notice a
-  regression being blessed. A gate literally named `all` is refused at config load, since it
-  would be unselectable against the reserved value.
-- `results.db` auto-migrates v17 to v18 on first open under the new command, rewriting the
-  stored `command` and the `brokkr_args` substring together so historical rows still pair
-  under `--compare`; `brokkr results --command sync-bench` becomes `--command sync` (rows
-  still carry `mode = bench`). `gate.db` has no command column, so it needed no migration and
-  nothing in it references the old names.
+`brokkr bench sync --script X` builds `ratatoskr` under the `harness` profile and runs it once
+per iteration, a fresh mock each time. The bench stores, per iteration, in `record`:
+`exit_code`, `success`, `elapsed_ms` (the marker span when the script emitted one, else the
+harness wall), `marker_span`, `wall_ms`, and `meta` - the script's `write_summary()` object.
+A failed harness run still completes the iteration with `success = 0`; only a harness that
+wrote no result file fails it. `--commit REF` and `--rounds` are brokkr's own and work as for
+any bench.
+
+`harness gate check NAME UUID` reads the run through `brokkr results UUID --json`, picks the
+best iteration itself (lowest `record.elapsed_ms` among successful iterations - not brokkr's
+fastest-wall pick), and applies the rules in `tools/gates.toml` against this host's baseline.
+Metrics are `elapsed_ms`, `success`, `exit_code`, `sidecar.*` (from the best iteration's
+`ratatoskr` child; `sidecar.rss_peak_kb`, the one every gate uses, is the larger of brokkr's
+`peak_rss_kb` and `peak_vm_hwm_kb`, the meaning brokkr's retired gate gave it) and `meta.KEY`. It refuses
+(exit 2) when the run and the baseline measured different things: another bench, script, host,
+target, profile or feature set.
+
+Baselines are committed snapshots, `tools/gate-baselines/NAME/HOST.json`, holding the baseline
+run's full `results --json` document, with a UUID pin in `tools/gates.toml` as provenance.
+`gate check` reads the baseline from the snapshot, never from brokkr. The reason is the
+incident the old `gate.db` was committed for: a baseline's numbers lived in exactly one place,
+something deleted it, and every baseline on the host was orphaned at once. brokkr stores bench
+runs on its results server, outside the repo, so a bare UUID pin would bring that back. Re-recording a lost
+baseline is not a recovery either - with `max_delta = 0` and `equal_to_baseline` rules it
+silently rebases the gate onto current numbers, blessing whatever regression is present.
+
+`gate baseline` refuses a run that did not complete, ran another script or host, has a failed
+iteration, or lacks a metric the gate names; a dirty tree gets a loud warning. Replacing an
+existing snapshot says that it re-anchors every baseline-relative rule. There is no cohort form
+of either command: repinning is a per-gate decision, made with a reason.
+
+The baselines brokkr recorded into `gate.db` are not readable on this path, so every gate in
+`tools/gates.toml` starts without one and awaits re-recording per host.
 
 ## Reading a moved number
 
@@ -330,9 +319,8 @@ after attach, inside the measured window - a script that fenced its window too
 loosely, not a code change. The fix belonged in the script.
 
 **When a gate's `baseline_label` and its measurement disagree, the label is the
-evidence and the measurement is the claim.** `gate.db` holds the numbers but
-lives outside git, so the label is the only durable record of what a metric
-SHOULD read and why. Write labels that say what the number is made of (which
+evidence and the measurement is the claim.** The baseline snapshot holds the
+numbers, but the label is the only record of what a metric SHOULD read and why. Write labels that say what the number is made of (which
 requests, which window, what is amortized), because that sentence is what a
 future reader has to reason against. Repin a baseline only when you can state
 why the new number is correct - never to make a red gate green.
@@ -340,9 +328,9 @@ why the new number is correct - never to make a red gate green.
 ## Out of scope
 
 - **Replacing ratatoskr's correctness assertions.** The Lua scripts drive `ServiceClient` methods and assert on returned values; they don't bypass ratatoskr's invariants.
-- **Speaking JSON-RPC from brokkr.** `ServiceClient` lives in ratatoskr; brokkr spawns the binary that embeds it and never parses the wire.
+- **Speaking JSON-RPC from the tool.** `ServiceClient` lives in `app`; the tool spawns the binary that embeds it and never parses the wire.
 - **Replacing `brokkr test`.** The cargo single-test runner stays. Service IO-boundary tests use the new harness; everything else uses `brokkr test`.
 - **Fixing the underlying Service bugs.** The harness exists to make bugs deterministic and diagnosable, not to hide them. The Service side owns the drain-ordering / class-aware emit / crashloop fixes.
 - **Migrating every existing tokio test.** The new harness coexists with libtest. Unit-style `#[tokio::test]` functions stay there. The migration target is the Service IO-boundary cohort.
-- **Owning the mock servers.** Sync-bench reuses the artefact / lockfile / history machinery and the harness binary, but protocol mocks live in `../sæhrimnir` and orchestration lives in brokkr. Ratatoskr owns only the test-only endpoint overrides, sync-trigger requests, and sync-harness scripts.
+- **Owning the mock servers.** Ratatoskr owns the mock's lifecycle (start, readiness, endpoints, teardown) but not the mock: protocol mocks live in `../sæhrimnir`.
 - **CI-only features.** First user is a local developer root-causing a flake. CI integration follows once the local story works.

@@ -32,7 +32,7 @@ Read the doc before starting work in its area. Subagents launched for these task
 - Architectural decisions, crate boundaries, new email actions, generation counters, scope wiring, calendar workflow layering, bifrost `Account`/`SyncEngine` surface additions - `reference/architecture.md`.
 - Anything touching (email provider) folders, labels, the `labels` table, `thread_labels`, `label_kind`, system folder IDs (`INBOX`, `TRASH`, `SPAM`, `SENT`, `DRAFT`, `archive`, `STARRED`), or provider folder/label sync - `reference/glossary/folders-labels.md`.
 - Adding or refactoring tooltips, dropdowns, context menus, popovers, modals, sheets, or any new overlay-like surface - `reference/glossary/overlay-surfaces.md`.
-- Service test harness, sync-harness scripts, harness Lua bindings, `app --test-harness`, `dellingr` VM, `brokkr service`/`sync`, gate baselines, or anything touching `crates/app/tests/service-harness/` or `crates/app/tests/sync-harness/` - `reference/glossary/harness.md`.
+- Service test harness, sync-harness scripts, harness Lua bindings, `app --test-harness`, `dellingr` VM, the `tools/harness` tool, sync benches, gate baselines, or anything touching `crates/app/tests/service-harness/`, `crates/app/tests/sync-harness/` or `tools/` - `reference/glossary/harness.md`.
 - Any change to `bifrost` or `saehrimnir` (the sibling dependency repos), or any ratatoskr work blocked on one - `docs/side-quests.md`. Read it BEFORE editing anything under `./research/`, `../bifrost`, or `../sæhrimnir`.
 
 ## Rules
@@ -45,7 +45,7 @@ Read the doc before starting work in its area. Subagents launched for these task
 
 ### Behavioral gates
 
-- A green `brokkr check` is necessary but NOT sufficient for anything touching sync, actions, calendar, or contacts. It proves the code compiles and unit tests pass, not that real provider sync still behaves. Changes in those areas name and run the relevant `brokkr service` / sync-harness scripts, plus `brokkr sync --bench` where performance is in scope. A change satisfiable by a compile-only replacement is under-gated.
+- A green `brokkr check` is necessary but NOT sufficient for anything touching sync, actions, calendar, or contacts. It proves the code compiles and unit tests pass, not that real provider sync still behaves. Changes in those areas name and run the relevant service / sync-harness scripts (`harness -- service` / `-- sync`, see Harness), plus `brokkr bench sync` and `harness gate check` where performance is in scope. A change satisfiable by a compile-only replacement is under-gated.
 - No parallel hand-rolled dependency may survive alongside a bifrost equivalent. `scripts/b15-audit.sh` mechanically walks every crate's manifest and module tree for dependencies with a bifrost equivalent, modules claiming provider transport duty, and dead `RATATOSKR_TEST_*` consumers. Re-run it after any deletion or dependency work; every flag is either deleted or retained with a stated rationale.
 
 ### Bash rules
@@ -69,51 +69,51 @@ Use `brokkr` (not `cargo`) for check/test. Output is never capped or scoped: eve
   - Example: `brokkr test -p common truncates_without_splitting` or `brokkr test -p calendar extract_tag_value_flattens_nested_text -N 5` or `brokkr test -p app terminal_failure_at_initial_boot_does_not_respawn --debug`.
 - `brokkr run --debug --features dev-seed ratatoskr` - run the app against the seeded dev data dir. Without `--features dev-seed` it runs against the real data dir, which needs a real `ratatoskr.key`.
 
-### brokkr baselines and gate.db
-
-- brokkr writes TWO databases with DIFFERENT dirty-tree policies. `.brokkr/results.db`
-  stores nothing on a dirty tree; `.brokkr/ratatoskr/gate.db` records EVERY gated run by
-  design, so a failure stays inspectable. `--force` therefore does write `gate.db`, and
-  always has - the row is tagged dirty. A dirty-tagged baseline is real and usable; it is
-  not lost work and does not need re-recording for the numbers to exist.
-- brokkr NEVER writes `brokkr.toml`. `--as-baseline` prints a UUID and a TOML line for you
-  to paste. Editing that file is yours, so paste by REPLACING the existing host key in the
-  block - never by anchoring an insert on the `[...baseline]` header. A pre-existing
-  `plantasjen = "..."` often sits below a comment; a header-anchored insert sails past it
-  and produces a duplicate key, and one duplicate makes the whole file unparseable, which
-  breaks every gate-config-reading brokkr command, not just the gate you touched.
-
 ## Harness
 
 Lua Service harness scripts live under `crates/app/tests/service-harness/`.
 Sync harness scripts live under `crates/app/tests/sync-harness/`.
 
-- `brokkr service` - list discovered scripts and parsed frontmatter.
-- `brokkr service <SCRIPT>` - run one Service harness script. A
-  directory runs that cohort; `-N` means cohort cycles.
-- `brokkr service --all [--filter X]` - run the discovered Service
-  harness suite against one shared build.
-- `brokkr sync` - list discovered sync-harness scripts.
-- `brokkr sync <SCRIPT>` - run one, PASS/FAIL.
-- `brokkr sync --all [--filter X] [--include-ignored]` - run every
-  discovered script.
-- `brokkr sync <SCRIPT> --bench [N]` - measure one (N defaults to 3).
-- `brokkr sync --gate all --bench [N]` - sweep every configured gate.
+The harness commands are in-tree, in the `tools/harness` crate (bin `harness`,
+full reference in `tools/harness/README.md`), run through `brokkr run`. A run
+command needs `--with ratatoskr` so brokkr builds the binary under test; the
+tool itself never builds.
 
-`brokkr.toml` has two ratatoskr sections:
+- `brokkr run harness -- service` / `-- sync` - list discovered scripts and parsed frontmatter.
+- `brokkr run --profile harness --with ratatoskr harness -- service <SCRIPT>` - run one
+  Service harness script. A directory runs that cohort; `-N` means cohort cycles.
+- `... harness -- service --all [--filter X]` - run the discovered Service harness suite.
+- `... harness -- sync <SCRIPT>` - run one sync-harness script, PASS/FAIL.
+- `... harness -- sync --all [--filter X] [--include-ignored]` - run every discovered script.
+- `brokkr run harness -- mock-serve --fixture NAME` - saehrimnir in the foreground.
 
-- `[ratatoskr.harness]` describes the orchestration build: `package`
-  to build (defaults to also being the spawned `binary`) and `debug`
-  to pick the dev profile. Self-contained; not referenced by bare
-  `brokkr check`.
-- `[ratatoskr]` wires sync-harness mock servers: installed
-  `saehrimnir` binary, fixture dir, endpoint env var names, and
-  `sync_script_dir`.
+`saehrimnir` is the external mock-provider server used by sync harness scripts. The
+`ratatoskr --test-harness` runtime starts it itself for a script with `-- fixture:`
+frontmatter (given `RATATOSKR_HARNESS_MOCK_BINARY` / `RATATOSKR_HARNESS_FIXTURES_DIR`),
+exports `RATATOSKR_TEST_*_ENDPOINT`, and tears it down on exit. Its binary and fixture dir
+are `[data.harness]` in `brokkr.toml`.
 
-`saehrimnir` is the external mock-provider server used by sync harness
-scripts. Brokkr starts it, injects
-`RATATOSKR_TEST_{JMAP,IMAP,SMTP,GRAPH,GMAIL}_ENDPOINT`, and scripts
-exercise ratatoskr's real provider sync against those endpoints.
+### Benches and gates
+
+A bench is a bench; the pass/fail judgement is ratatoskr's.
+
+- `brokkr bench sync --script <SCRIPT> [--iterations N] [--commit REF]` measures one
+  sync-harness script (`[bench.sync]`, `tools/benches/sync.lua`) and stores the run in
+  brokkr's bench store, printing its UUID.
+- `brokkr run harness -- gate check <NAME> <UUID>` judges that stored run against this
+  host's baseline using the rules in `tools/gates.toml`. Exit 0 pass, 1 breach, 2 cannot
+  judge. `gate list` shows every gate and whether this host has a baseline.
+- `brokkr run harness -- gate baseline <NAME> <UUID>` validates a run as a baseline, writes
+  its snapshot to `tools/gate-baselines/<NAME>/<HOST>.json` and prints the TOML pin for
+  `[gate.<NAME>.baseline]`. The snapshot is committed: brokkr stores bench runs on its results
+  server, outside the repo, and a baseline whose only copy is lost cannot be recovered. Paste the
+  pin by REPLACING the existing host key in the block - never by anchoring an insert on the
+  `[...baseline]` header, which sails past a key below a comment and produces a duplicate
+  that makes the whole file unparseable.
+- The gate tool reads runs through `brokkr results <UUID> --json` (all parsing is in
+  `tools/harness/src/gate/results_json.rs`).
+- Repin a baseline only when you can state why the new number is correct, never to make a
+  red gate green (`reference/glossary/harness.md` § Reading a moved number).
 
 ## Dev-Seed
 

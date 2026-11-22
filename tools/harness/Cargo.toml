@@ -1,0 +1,25 @@
+[package]
+name = "ratatoskr-harness"
+description = "Service and sync harness orchestrator for ratatoskr, run through `brokkr run`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "harness"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6.1", features = ["derive"] }
+libc = "0.2"
+serde.workspace = true
+# Used by the gate module (results JSON).
+serde_json.workspace = true
+toml = "1"

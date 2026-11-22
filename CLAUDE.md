@@ -20,8 +20,9 @@ Do not use your Memory functionality. Durable context belongs in CLAUDE.md or th
 ### git commit rules
 
 - Always run `brokkr fmt` before a commit.
-- Never commit markdown changes, `Cargo.lock`, or `.brokkr/ratatoskr/gate.db` alone. Bundle them with upcoming code commits.
-- When committing other changes: always tag along markdown files, `Cargo.lock`, and `.brokkr/ratatoskr/gate.db` if dirty.
+- Never commit markdown changes or `Cargo.lock` alone. Bundle them with upcoming code commits.
+- When committing other changes: always tag along markdown files and `Cargo.lock` if dirty.
+- A new or changed gate baseline (`tools/gate-baselines/` snapshot plus its `tools/gates.toml` pin) is committed on its own deliberate commit whose message says why the new number is correct.
 - Write substantive engineering-focused commit messages.
 - Never `git push` unless the user explicitly asks. Stop after the commit.
 

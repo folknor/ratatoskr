@@ -150,8 +150,8 @@ Service tests that need deterministic IO-boundary behavior - boot,
 dispatch, drain, crash, framing - go through the Lua-driven harness
 under `crates/app/tests/service-harness/` and `sync-harness/`, not
 libtest. The runtime lives in `app`'s harness module, embeds the
-`dellingr` Lua VM, and is orchestrated from outside by brokkr
-(`brokkr service`, `brokkr sync`). Tests are
+`dellingr` Lua VM, and is orchestrated by the in-tree `tools/harness`
+tool (`harness service`, `harness sync`, run through `brokkr run`). Tests are
 `.lua` scripts; failure preserves a self-contained artefact directory
 with frames, events, step trace, `/proc` snapshot, and a copy of the
 data dir. See `reference/glossary/harness.md`.

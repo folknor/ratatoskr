@@ -1,0 +1,587 @@
+# Sync regression gates, judged by `harness gate check`.
+#
+# brokkr measures and stores; the verdict is ours. A gate run is
+#
+#     brokkr bench sync --script SCRIPT            # prints a run UUID
+#     harness gate check NAME UUID                 # 0 pass, 1 breach, 2 cannot judge
+#
+# Each `[gate.NAME]` binds one sync-harness `script` to metric rules. Metrics:
+# `elapsed_ms` (best iteration's SYNC_START..SYNC_END marker span, or the
+# harness wall when the script emits no markers), `success`, `exit_code`,
+# `sidecar.KEY` (the best iteration's `ratatoskr` child, e.g. rss_peak_kb) and
+# `meta.KEY` (the harness script's summary.json). Rules: max, min,
+# max_relative, min_relative, max_delta, equal, equal_to_baseline; several on
+# one metric must all pass.
+#
+# Baselines are per host. `[gate.NAME.baseline]` maps hostname to the run UUID
+# chosen as that host's baseline, and the run's full stored document is
+# committed beside this file as `tools/gate-baselines/NAME/HOSTNAME.json`.
+# brokkr stores bench runs on its results server, outside the repo, so a bare
+# UUID pin into it would make the pin the only thing in git and the numbers losable,
+# the hazard the old committed gate.db existed to prevent. `gate check` reads
+# the snapshot, never brokkr, and refuses when it is missing or its UUID
+# disagrees with the pin.
+#
+# Recording a baseline:
+#
+#     brokkr bench sync --script SCRIPT
+#     harness gate baseline NAME UUID
+#
+# `gate baseline` writes the snapshot and prints the pin line. Paste it by
+# REPLACING this host's existing key in the table, never by inserting a second
+# line under the header: one duplicate key makes this file unparseable.
+# Re-recording re-anchors every baseline-relative rule (max_delta = 0 and
+# equal_to_baseline especially) onto the new numbers, so a regression present
+# at that moment becomes the definition of correct. Re-record one gate at a
+# time, from a tree you have independently confirmed good.
+#
+# Every baseline table below starts empty: the earlier pins pointed into
+# brokkr's gate.db, which this tool does not read. Each host re-records with
+# the two commands above. The baseline_label of each gate describes the
+# behaviour the baseline is expected to capture; it awaits re-recording and
+# is not backed by a measurement until then.
+
+[gate.jmap_steady_state_delta]
+script = "crates/app/tests/sync-harness/jmap-steady-state-delta.lua"
+baseline_label = "awaiting re-recording: aux-quiesced steady-state delta kick (expected provider_requests=2: Mailbox/changes + Email/changes; the resident aux pass is waited out and cleared before the measured window)"
+
+[gate.jmap_steady_state_delta.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.jmap_steady_state_delta.metrics.elapsed_ms]
+# Relative catches normal drift from the host baseline; absolute catches
+# gross hangs even when a local baseline is already slow.
+max_relative = 1.25
+max = 5000
+
+[gate.jmap_steady_state_delta.metrics.success]
+equal = 1
+
+[gate.jmap_steady_state_delta.metrics.exit_code]
+equal = 0
+
+[gate.jmap_steady_state_delta.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.jmap_steady_state_delta.metrics."meta.provider_requests"]
+# Exact-match by design: any new provider request should be reviewed
+# and either justified with a new baseline or fixed.
+max_delta = 0
+
+[gate.jmap_steady_state_delta.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.jmap_steady_state_delta.metrics."meta.correct"]
+equal = 1
+
+[gate.graph_steady_state_delta]
+script = "crates/app/tests/sync-harness/graph-steady-state-delta.lua"
+baseline_label = "awaiting re-recording: steady-state delta kick (expected provider_requests=2: mail delta only; the resident aux pass - B8 contacts pull etc - is waited out and cleared before the measured window)"
+
+[gate.graph_steady_state_delta.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.graph_steady_state_delta.metrics.elapsed_ms]
+# Relative catches normal drift from the host baseline; absolute catches
+# gross hangs even when a local baseline is already slow.
+max_relative = 1.25
+max = 5000
+
+[gate.graph_steady_state_delta.metrics.success]
+equal = 1
+
+[gate.graph_steady_state_delta.metrics.exit_code]
+equal = 0
+
+[gate.graph_steady_state_delta.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_steady_state_delta.metrics."meta.provider_requests"]
+# Exact-match by design: any new provider request should be reviewed
+# and either justified with a new baseline or fixed.
+max_delta = 0
+
+[gate.graph_steady_state_delta.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.graph_steady_state_delta.metrics."meta.correct"]
+equal = 1
+
+[gate.gmail_steady_state_delta]
+script = "crates/app/tests/sync-harness/gmail-steady-state-delta.lua"
+baseline_label = "awaiting re-recording: aux-quiesced steady-state delta kick (expected provider_requests=2: profile + history; the resident aux pass is waited out and cleared before the measured window)"
+
+[gate.gmail_steady_state_delta.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.gmail_steady_state_delta.metrics.elapsed_ms]
+# Relative catches normal drift from the host baseline; absolute catches
+# gross hangs even when a local baseline is already slow.
+max_relative = 1.25
+max = 5000
+
+[gate.gmail_steady_state_delta.metrics.success]
+equal = 1
+
+[gate.gmail_steady_state_delta.metrics.exit_code]
+equal = 0
+
+[gate.gmail_steady_state_delta.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.gmail_steady_state_delta.metrics."meta.provider_requests"]
+# Exact-match by design: any new provider request should be reviewed
+# and either justified with a new baseline or fixed.
+max_delta = 0
+
+[gate.gmail_steady_state_delta.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.gmail_steady_state_delta.metrics."meta.correct"]
+equal = 1
+
+# -- B7a calendar steady-state pull gates --------------------------------
+#
+# The unified calendar pull deliberately replaces provider delta cursors with
+# a rolling-window fetch. Host-recorded baselines pin its request count,
+# elapsed time, RSS, and cache correctness for future changes.
+
+[gate.gcal_calendar_steady_state]
+script = "crates/app/tests/sync-harness/gcal-calendar-steady-state.lua"
+baseline_label = "awaiting re-recording: bifrost B7a Google Calendar rolling-window steady-state pull"
+
+[gate.gcal_calendar_steady_state.baseline]
+
+[gate.gcal_calendar_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.gcal_calendar_steady_state.metrics.success]
+equal = 1
+
+[gate.gcal_calendar_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.gcal_calendar_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.gcal_calendar_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.gcal_calendar_steady_state.metrics."meta.calendar_count"]
+equal_to_baseline = true
+
+[gate.gcal_calendar_steady_state.metrics."meta.calendar_event_count"]
+equal_to_baseline = true
+
+[gate.gcal_calendar_steady_state.metrics."meta.correct"]
+equal = 1
+
+[gate.graph_calendar_steady_state]
+script = "crates/app/tests/sync-harness/graph-calendar-steady-state.lua"
+baseline_label = "awaiting re-recording: bifrost B7a Graph Calendar rolling-window steady-state pull"
+
+[gate.graph_calendar_steady_state.baseline]
+
+[gate.graph_calendar_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.graph_calendar_steady_state.metrics.success]
+equal = 1
+
+[gate.graph_calendar_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.graph_calendar_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_calendar_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.graph_calendar_steady_state.metrics."meta.calendar_count"]
+equal_to_baseline = true
+
+[gate.graph_calendar_steady_state.metrics."meta.calendar_event_count"]
+equal_to_baseline = true
+
+[gate.graph_calendar_steady_state.metrics."meta.correct"]
+equal = 1
+
+[gate.jmap_calendar_steady_state]
+script = "crates/app/tests/sync-harness/jmap-calendar-steady-state.lua"
+baseline_label = "awaiting re-recording: bifrost B7a JMAP Calendar rolling-window steady-state pull"
+
+[gate.jmap_calendar_steady_state.baseline]
+
+[gate.jmap_calendar_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.jmap_calendar_steady_state.metrics.success]
+equal = 1
+
+[gate.jmap_calendar_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.jmap_calendar_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.jmap_calendar_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.jmap_calendar_steady_state.metrics."meta.calendar_count"]
+equal_to_baseline = true
+
+[gate.jmap_calendar_steady_state.metrics."meta.calendar_event_count"]
+equal_to_baseline = true
+
+[gate.jmap_calendar_steady_state.metrics."meta.correct"]
+equal = 1
+
+[gate.caldav_calendar_steady_state]
+script = "crates/app/tests/sync-harness/caldav-calendar-steady-state.lua"
+baseline_label = "awaiting re-recording: bifrost B7a CalDAV Calendar rolling-window steady-state pull"
+
+[gate.caldav_calendar_steady_state.baseline]
+
+[gate.caldav_calendar_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.caldav_calendar_steady_state.metrics.success]
+equal = 1
+
+[gate.caldav_calendar_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.caldav_calendar_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.caldav_calendar_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.caldav_calendar_steady_state.metrics."meta.calendar_count"]
+equal_to_baseline = true
+
+[gate.caldav_calendar_steady_state.metrics."meta.calendar_event_count"]
+equal_to_baseline = true
+
+[gate.caldav_calendar_steady_state.metrics."meta.correct"]
+equal = 1
+
+# B8 contacts: the resident auxiliary pass keeps its source-specific request
+# budgets. The script exports the four divisors as gate metadata so a baseline
+# cannot accidentally bless a uniform cadence.
+[gate.contacts_cadence]
+script = "crates/app/tests/sync-harness/contacts_cadence.lua"
+baseline_label = "awaiting re-recording: B8 contact pull cadence jmap=1 graph=5 google=20 carddav=5 (pinned by the absolute rules below)"
+
+[gate.contacts_cadence.baseline]
+
+[gate.contacts_cadence.metrics.success]
+equal = 1
+
+[gate.contacts_cadence.metrics.exit_code]
+equal = 0
+
+[gate.contacts_cadence.metrics."meta.correct"]
+equal = 1
+
+[gate.contacts_cadence.metrics."meta.jmap_divisor"]
+equal = 1
+
+[gate.contacts_cadence.metrics."meta.graph_divisor"]
+equal = 5
+
+[gate.contacts_cadence.metrics."meta.google_divisor"]
+equal = 20
+
+[gate.contacts_cadence.metrics."meta.carddav_divisor"]
+equal = 5
+
+# B8-groups: explicit directory-group pull after the resident aux window has
+# settled. The request count is exact so new protocol calls require review.
+[gate.graph_groups_pull]
+script = "crates/app/tests/sync-harness/contacts/graph_groups_pull.lua"
+baseline_label = "awaiting re-recording: B8-groups explicit directory-group snapshot pull (graph-groups.lua fixture: memberOf enumeration + one transitiveMembers expansion per imported group, expected provider_requests=15)"
+
+[gate.graph_groups_pull.baseline]
+
+[gate.graph_groups_pull.metrics.elapsed_ms]
+max_relative = 1.25
+max = 30000
+
+[gate.graph_groups_pull.metrics.success]
+equal = 1
+
+[gate.graph_groups_pull.metrics.exit_code]
+equal = 0
+
+[gate.graph_groups_pull.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_groups_pull.metrics."meta.correct"]
+equal = 1
+
+[gate.graph_groups_pull.metrics."meta.group_count"]
+equal_to_baseline = true
+
+[gate.graph_groups_pull.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.imap_steady_state_delta]
+script = "crates/app/tests/sync-harness/imap-steady-state-delta.lua"
+baseline_label = "awaiting re-recording: steady-state delta kick (CONDSTORE no-op delta, expected provider_requests=6: per folder EXAMINE + flags UID FETCH CHANGEDSINCE + UID SEARCH x2 folders, 0 body fetches; no per-kick reattach on a personal-only server - the rebuild is gated on foreign_namespaces_advertised - and the aux pass is waited out and cleared before the measured window)"
+
+[gate.imap_steady_state_delta.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.imap_steady_state_delta.metrics.elapsed_ms]
+# Relative catches normal drift from the host baseline; absolute catches
+# gross hangs even when a local baseline is already slow.
+max_relative = 1.25
+max = 5000
+
+[gate.imap_steady_state_delta.metrics.success]
+equal = 1
+
+[gate.imap_steady_state_delta.metrics.exit_code]
+equal = 0
+
+[gate.imap_steady_state_delta.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.imap_steady_state_delta.metrics."meta.provider_requests"]
+# Exact-match by design: any new provider request should be reviewed
+# and either justified with a new baseline or fixed.
+max_delta = 0
+
+[gate.imap_steady_state_delta.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.imap_steady_state_delta.metrics."meta.correct"]
+equal = 1
+
+# -- B12 namespaced steady-state gates ------------------------------------
+#
+# The cost contract for shared mailboxes and public folders (B12c):
+# a delta kick costs one mail delta per folder - personal AND foreign -
+# with no per-kick delegate rediscovery, and one EWS FindItem watermark
+# poll per PINNED public folder with none for unpinned ones and no
+# hierarchy re-walk. The exact-matched detail counters are the load-
+# bearing metrics: the public-folder request count must scale with the
+# pin count, never the hierarchy size (obstacle O), and a foreign-delta
+# count change means duplicated or dropped namespace legs.
+
+[gate.graph_shared_mailbox_steady_state]
+script = "crates/app/tests/sync-harness/graph-shared-mailbox-steady-state.lua"
+baseline_label = "awaiting re-recording: B12 shared-mailbox steady-state delta kick (expected provider_requests=3: 1 personal + 2 foreign mail deltas on shared-graph-small; no delegate rediscovery)"
+
+[gate.graph_shared_mailbox_steady_state.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.graph_shared_mailbox_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.graph_shared_mailbox_steady_state.metrics.success]
+equal = 1
+
+[gate.graph_shared_mailbox_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.graph_shared_mailbox_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_shared_mailbox_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.graph_shared_mailbox_steady_state.metrics."meta.graph_personal_mail_requests"]
+equal = 1
+
+[gate.graph_shared_mailbox_steady_state.metrics."meta.graph_foreign_mail_requests"]
+equal = 2
+
+[gate.graph_shared_mailbox_steady_state.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.graph_shared_mailbox_steady_state.metrics."meta.correct"]
+equal = 1
+
+[gate.graph_public_folder_steady_state]
+script = "crates/app/tests/sync-harness/graph-public-folder-steady-state.lua"
+baseline_label = "awaiting re-recording: B12 public-folder steady-state delta kick (expected provider_requests=2: one EWS FindItem watermark poll per pinned folder on public-folder-small, pins=2 of 3 staged folders; unpinned folders unpolled, no hierarchy re-walk)"
+
+[gate.graph_public_folder_steady_state.baseline]
+# Each host records its own baseline before running this gate.
+
+[gate.graph_public_folder_steady_state.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.graph_public_folder_steady_state.metrics.success]
+equal = 1
+
+[gate.graph_public_folder_steady_state.metrics.exit_code]
+equal = 0
+
+[gate.graph_public_folder_steady_state.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_public_folder_steady_state.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.graph_public_folder_steady_state.metrics."meta.ews_find_item_requests"]
+equal = 2
+
+[gate.graph_public_folder_steady_state.metrics."meta.message_count"]
+equal_to_baseline = true
+
+[gate.graph_public_folder_steady_state.metrics."meta.correct"]
+equal = 1
+
+# -- B6a containers-attach gates ------------------------------------------
+#
+# `bifrost::containers::sync_containers` runs on EVERY account attach, so
+# the container list sync is a Bifrost hot path (B6 spec 6). Each
+# gate runs the provider's initial-sync script (which exercises attach +
+# the single `containers_list` pass) and pins the attach-path request
+# count, elapsed, and peak RSS at the host-recorded baseline. The
+# `meta.provider_requests` exact-match is the load-bearing metric: the
+# rewrite replaced four per-provider folder-map fetches with one
+# `containers_list`, and a regression here means a re-introduced extra
+# round trip. Baselines are host-specific - record one with the two
+# commands in this file's header before gating.
+
+[gate.jmap_containers_attach]
+script = "crates/app/tests/sync-harness/jmap-initial.lua"
+baseline_label = "awaiting re-recording: bifrost B6a containers_list attach (single containers_list pass replaces sync_jmap_mailbox_folder_map)"
+
+[gate.jmap_containers_attach.baseline]
+
+[gate.jmap_containers_attach.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.jmap_containers_attach.metrics.success]
+equal = 1
+
+[gate.jmap_containers_attach.metrics.exit_code]
+equal = 0
+
+[gate.jmap_containers_attach.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.jmap_containers_attach.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.graph_containers_attach]
+script = "crates/app/tests/sync-harness/graph-initial.lua"
+baseline_label = "awaiting re-recording: B8-groups cycle-zero directory-group pull joins the Graph attach window (expected provider_requests=21)"
+
+[gate.graph_containers_attach.baseline]
+
+[gate.graph_containers_attach.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.graph_containers_attach.metrics.success]
+equal = 1
+
+[gate.graph_containers_attach.metrics.exit_code]
+equal = 0
+
+[gate.graph_containers_attach.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.graph_containers_attach.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.gmail_containers_attach]
+script = "crates/app/tests/sync-harness/gmail-initial.lua"
+baseline_label = "awaiting re-recording: bifrost B6a containers_list attach (single containers_list pass replaces sync_gmail_label_folder_map)"
+
+[gate.gmail_containers_attach.baseline]
+
+[gate.gmail_containers_attach.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.gmail_containers_attach.metrics.success]
+equal = 1
+
+[gate.gmail_containers_attach.metrics.exit_code]
+equal = 0
+
+[gate.gmail_containers_attach.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.gmail_containers_attach.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.imap_containers_attach]
+script = "crates/app/tests/sync-harness/imap-initial.lua"
+baseline_label = "awaiting re-recording: bifrost B6a containers_list attach (single containers_list pass replaces sync_imap_folder_map)"
+
+[gate.imap_containers_attach.baseline]
+
+[gate.imap_containers_attach.metrics.elapsed_ms]
+max_relative = 1.25
+max = 10000
+
+[gate.imap_containers_attach.metrics.success]
+equal = 1
+
+[gate.imap_containers_attach.metrics.exit_code]
+equal = 0
+
+[gate.imap_containers_attach.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.imap_containers_attach.metrics."meta.provider_requests"]
+max_delta = 0
+
+[gate.bifrost-consumer-hot-path]
+script = "crates/app/tests/sync-harness/bifrost-consumer-hot-path.lua"
+baseline_label = "awaiting re-recording: B3a bifrost consumer hot path"
+
+[gate.bifrost-consumer-hot-path.baseline]
+
+[gate.bifrost-consumer-hot-path.metrics.elapsed_ms]
+# MARKED measurement: the script emits SYNC_START/SYNC_END around exactly the
+# consumer draining the injected synthetic batch (inject -> durable ack ->
+# probe-confirmed drain), so `elapsed_ms` here is the hot-path duration ONLY,
+# NOT whole-run wall-clock (Service spawn + mock setup are outside the markers).
+# Relative catches gross throughput regressions; the absolute cap is the real
+# hang-catcher. The marked consumer-drain window (200 synthetic messages through
+# hydrate -> write -> post-persist -> flush_now -> ack) is sub-second but showed
+# roughly 35% best-of-3 sampling noise under the brokkr-era gate (flush_now and
+# SQLite fsync timing), so the relative bound is deliberately loose - it flags
+# a real regression (>60% slower), not sampling jitter. Absolute max=2000
+# backstops hangs.
+max_relative = 1.6
+max = 2000
+
+[gate.bifrost-consumer-hot-path.metrics.success]
+equal = 1
+
+[gate.bifrost-consumer-hot-path.metrics.exit_code]
+equal = 0
+
+[gate.bifrost-consumer-hot-path.metrics."sidecar.rss_peak_kb"]
+max_relative = 1.20
+
+[gate.bifrost-consumer-hot-path.metrics."meta.messages_per_second"]
+# Absolute floor, set from the brokkr-era measurements of this window: 300
+# sat well below the observed sampling jitter but catches a ~3x throughput
+# collapse. Unlike the baseline-relative elapsed rule it survives a baseline
+# re-record - an absolute floor cannot be blessed into a regression. Revisit
+# it once the re-recorded baseline shows where the new bench lands.
+min = 300
+
+[gate.bifrost-consumer-hot-path.metrics."meta.marker_rows"]
+# One acked advancing checkpoint leaves exactly one replay-safety marker
+# (the recent-window prune keeps it; 1 < 256). A regression that fails to
+# write the marker (0) or writes one per message (200) is caught here.
+equal = 1

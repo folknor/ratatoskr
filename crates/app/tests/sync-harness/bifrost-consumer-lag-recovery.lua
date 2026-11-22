@@ -5,8 +5,8 @@
 -- ceiling: 60s
 --
 -- The fixture is nominal: this script drives the inject path only and never
--- talks to the mock. Named because `brokkr sync` discovery requires fixture
--- frontmatter; `brokkr service` runs it identically without the mock.
+-- talks to the mock. Named because sync-harness discovery requires fixture
+-- frontmatter; the runtime starts the mock regardless, and it goes unused.
 --
 -- This gate exercises the INJECT path (test.bifrost_attach + inject + manual
 -- re-attach): it proves no-message-loss / last-safe-cursor across a bounded-

@@ -26,12 +26,14 @@ the same artifact.
      deterministic unit or in-process integration test can pin (parser,
      encoder, type-level check, serde round-trip, error classification, DB
      query, action-pipeline resolution);
-   - a named `brokkr service <script>` (or `brokkr service --all
+   - a named `harness service <script>` (or `harness service --all
      [--filter X]`) Lua harness script for Service IO-boundary behavior - boot,
-     dispatch, drain, crash, framing - that only a real subprocess exercises;
-   - a named `brokkr sync <script> --gate <name> --bench` run, held against its
-     recorded `brokkr.toml` baseline, for provider-sync behavior and for any
-     hot path carrying a performance, provider-request-count, or memory budget.
+     dispatch, drain, crash, framing - that only a real subprocess exercises
+     (exact invocations in AGENTS.md § Harness);
+   - a named `brokkr bench sync --script <script>` run judged by
+     `harness gate check <name> <uuid>` against its committed baseline, for
+     provider-sync behavior and for any hot path carrying a performance,
+     provider-request-count, or memory budget.
      Ratatoskr DOES measure performance: these baselines (elapsed, provider
      requests, peak RSS) are part of the contract and gate landings;
    - and `brokkr check` (gremlins + clippy + the changed-files test sweep) as
@@ -39,7 +41,7 @@ the same artifact.
 
    These integration, harness, and perf gates are the norm here, not the
    exception: most bricks that touch sync, providers, the Service boundary, or
-   a hot path are gated by a harness script or a sync --bench baseline, not by a
+   a hot path are gated by a harness script or a sync bench gate, not by a
    unit test alone. If a behavior genuinely cannot be pinned by any of these,
    the spec says so explicitly and names the `brokkr check` outcome that stands
    in. A brick whose load is unproven is not laid. Per gate, the spec contains
@@ -47,7 +49,7 @@ the same artifact.
    relevant tests". If no instrument exists that can verify a gate (no path
    exercises it, no test or harness script pins the behavior), building that
    instrument - the smallest deterministic unit test, the Lua harness script,
-   or the sync --bench gate that pins the behavior - is itself a brick of the
+   or the sync bench gate that pins the behavior - is itself a brick of the
    spec, specified to the same standard and laid before the brick it gates.
 6. **A keep/revert path.** The implementation unit is one coherent, fully
    intrusive change that lands and is then kept or reverted on its gate
@@ -76,18 +78,17 @@ the same artifact.
     area-specific required-reading doc from AGENTS.md's required-reading map
     that the spec touches - `reference/glossary/folders-labels.md` for
     folders/labels/`label_kind`/system-folder work, `reference/glossary/harness.md`
-    for any harness, `--test-harness`, `brokkr service`, or sync --bench work,
+    for any harness, `--test-harness`, `tools/harness`, or sync bench work,
     `UI.md` for UI work, and the relevant `docs/<area>/` design doc for a
     feature area. A spec citing these references must direct its reviewers and
     implementers to READ them, not merely name them - they are the ground the
     work is built on and judged against. A spec missing any of these is
     incomplete. Unlike the bifrost dependency, ratatoskr DOES keep performance
     baselines: a spec touching a sync, provider, storage, or Service hot path
-    owes the relevant `brokkr sync --bench` gate recorded against its
-    `brokkr.toml` baseline (elapsed, provider-request count, peak RSS), so
-    correctness AND the named performance budgets are measured axes - gated by
-    `brokkr check`, named `brokkr test` / `brokkr service` cases, and the
-    sync --bench baselines.
+    owes the relevant sync bench gate judged against its committed baseline
+    (elapsed, provider-request count, peak RSS), so correctness AND the named
+    performance budgets are measured axes - gated by `brokkr check`, named
+    `brokkr test` / `harness service` cases, and the sync bench gates.
 
 ## Stance
 

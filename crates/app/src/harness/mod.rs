@@ -38,16 +38,35 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
+mod mock;
+
 type HarnessResult<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 const TEST_KEY: &str = "paWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaU=";
 
 pub fn run(script: PathBuf) -> HarnessResult {
+    mark_process_start();
     let _ = env_logger::try_init();
-    let script_source = std::fs::read_to_string(&script)?;
+    let started = Instant::now();
+    // Bench output files are written on every path, including an
+    // unreadable script, so a bench never mistakes "missing" for "failed".
+    let result = std::fs::read_to_string(&script)
+        .map_err(Into::into)
+        .and_then(|source| run_with_source(script, source));
+    let error = result.as_ref().err().map(ToString::to_string);
+    mock::write_bench_outputs(result.is_ok(), error.as_deref(), started.elapsed());
+    result
+}
+
+fn run_with_source(script: PathBuf, script_source: String) -> HarnessResult {
     let ceiling = parse_ceiling(&script_source).unwrap_or(Duration::from_secs(60));
     let artefact_dir = artefact_dir()?;
     std::fs::create_dir_all(&artefact_dir)?;
+    // Before the tokio runtime and the script thread exist: the mock start
+    // exports endpoint env vars, which is only sound single-threaded. The
+    // guard drops at the end of this function on every path (including
+    // the ceiling timeout), tearing saehrimnir down.
+    let _mock = mock::start_from_env(&script_source, &artefact_dir)?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
@@ -645,7 +664,9 @@ fn lua_write_summary(state: &mut State) -> dellingr::Result<u8> {
         let guard = ctx.lock().unwrap_or_else(PoisonError::into_inner);
         guard.artefact_dir.join("summary.json")
     };
-    std::fs::write(&path, text).map_err(lua_io)?;
+    std::fs::write(&path, &text).map_err(lua_io)?;
+    // RATATOSKR_HARNESS_SUMMARY_FILE gets the last summary at the end of run.
+    mock::record_summary(&text);
     state.set_top(0)?;
     state.push_string(path.display().to_string())?;
     Ok(1)
@@ -716,13 +737,16 @@ fn validate_sidecar_marker_name(name: &str) -> dellingr::Result<()> {
 }
 
 fn emit_sidecar_marker(name: &str) -> dellingr::Result<bool> {
+    // Recorded in-process for RATATOSKR_HARNESS_RESULT_FILE's marker span,
+    // whether or not a sidecar FIFO is attached.
+    let timestamp_us = sidecar_timestamp_us()?;
+    mock::record_marker(timestamp_us, name);
     let Ok(path) = std::env::var("BROKKR_MARKER_FIFO") else {
         return Ok(false);
     };
     if path.is_empty() {
         return Ok(false);
     }
-    let timestamp_us = sidecar_timestamp_us()?;
     let mut file = std::fs::OpenOptions::new()
         .append(true)
         .open(&path)
@@ -731,10 +755,21 @@ fn emit_sidecar_marker(name: &str) -> dellingr::Result<bool> {
     Ok(true)
 }
 
+/// Origin of the marker clock, taken as the first thing `run` does.
+static PROCESS_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+fn mark_process_start() {
+    let _ = PROCESS_START.get_or_init(Instant::now);
+}
+
+/// Marker FIFO timestamp: microseconds on a monotonic clock whose zero is
+/// the start of this process. That is brokkr's FIFO contract (`brokkr man
+/// measure`, The clock): it lines markers up against the `/proc` samples it
+/// stamps from its own spawn instant, so UNIX-epoch stamps land outside the
+/// run interval and misalign every phase view. The marker span only
+/// subtracts two stamps, so it is the same on either clock.
 fn sidecar_timestamp_us() -> dellingr::Result<i64> {
-    let elapsed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| lua_error_message(format!("system clock before UNIX_EPOCH: {error}")))?;
+    let elapsed = PROCESS_START.get_or_init(Instant::now).elapsed();
     i64::try_from(elapsed.as_micros())
         .map_err(|_| lua_error_message("sidecar marker timestamp overflow"))
 }
@@ -4644,18 +4679,46 @@ fn parse_ceiling(source: &str) -> Option<Duration> {
     None
 }
 
+/// Frontmatter duration: a bare number is seconds; `ms`, `s`, `m` and `h`
+/// suffixes are accepted, matching the harness tool's grammar. `ms` is
+/// tried before `s`, which it ends with. Under `brokkr bench` this ceiling
+/// is the only wall-clock backstop, so a value that silently fell back to
+/// the default would hide a misconfigured script.
 fn parse_duration(value: &str) -> Option<Duration> {
-    if let Some(secs) = value.strip_suffix('s') {
-        return secs.trim().parse::<u64>().ok().map(Duration::from_secs);
-    }
+    let number = |digits: &str| digits.trim().parse::<u64>().ok();
     if let Some(ms) = value.strip_suffix("ms") {
-        return ms.trim().parse::<u64>().ok().map(Duration::from_millis);
+        return number(ms).map(Duration::from_millis);
     }
-    value.parse::<u64>().ok().map(Duration::from_secs)
+    if let Some(secs) = value.strip_suffix('s') {
+        return number(secs).map(Duration::from_secs);
+    }
+    if let Some(mins) = value.strip_suffix('m') {
+        return number(mins)
+            .and_then(|m| m.checked_mul(60))
+            .map(Duration::from_secs);
+    }
+    if let Some(hours) = value.strip_suffix('h') {
+        return number(hours)
+            .and_then(|h| h.checked_mul(3600))
+            .map(Duration::from_secs);
+    }
+    number(value).map(Duration::from_secs)
+}
+
+/// First non-empty value of `names`, with the variable that supplied it.
+fn env_first(names: &[&'static str]) -> Option<(&'static str, std::ffi::OsString)> {
+    names.iter().find_map(|name| {
+        std::env::var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(|value| (*name, value))
+    })
 }
 
 fn artefact_dir() -> std::io::Result<PathBuf> {
-    if let Some(path) = std::env::var_os("BROKKR_HARNESS_ARTEFACT_DIR") {
+    if let Some((_, path)) = env_first(&[
+        "RATATOSKR_HARNESS_ARTEFACT_DIR",
+        "BROKKR_HARNESS_ARTEFACT_DIR",
+    ]) {
         return Ok(PathBuf::from(path));
     }
     Ok(std::env::current_dir()?
@@ -4664,13 +4727,13 @@ fn artefact_dir() -> std::io::Result<PathBuf> {
 }
 
 fn app_binary_path() -> std::io::Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("BROKKR_TEST_BIN_DIR") {
+    if let Some((var, dir)) = env_first(&["RATATOSKR_HARNESS_BIN_DIR", "BROKKR_TEST_BIN_DIR"]) {
         let candidate = PathBuf::from(&dir).join("ratatoskr");
         if candidate.exists() {
             return Ok(candidate);
         }
         return Err(std::io::Error::other(format!(
-            "BROKKR_TEST_BIN_DIR={dir:?} but ratatoskr binary not found at {}; \
+            "{var}={dir:?} but ratatoskr binary not found at {}; \
              a stale `app` binary from before the runner split is not a valid fallback",
             candidate.display()
         )));
@@ -4758,4 +4821,26 @@ fn box_lua_error(error: dellingr::error::Error) -> Box<dyn std::error::Error + S
 
 fn lua_error_message(message: impl Into<String>) -> dellingr::error::Error {
     dellingr::error::Error::without_location(ErrorKind::HostError(message.into().into()))
+}
+
+#[cfg(test)]
+mod ceiling_tests {
+    use super::{parse_ceiling, parse_duration};
+    use std::time::Duration;
+
+    #[test]
+    fn durations_accept_every_suffix() {
+        assert_eq!(parse_duration("90"), Some(Duration::from_secs(90)));
+        assert_eq!(parse_duration("30s"), Some(Duration::from_secs(30)));
+        assert_eq!(parse_duration("500ms"), Some(Duration::from_millis(500)));
+        assert_eq!(parse_duration("5m"), Some(Duration::from_secs(300)));
+        assert_eq!(parse_duration("2h"), Some(Duration::from_secs(7200)));
+        assert_eq!(parse_duration("soon"), None);
+    }
+
+    #[test]
+    fn ceiling_reads_frontmatter() {
+        let source = "-- description: x\n-- ceiling: 5m\n\nlocal a = 1\n";
+        assert_eq!(parse_ceiling(source), Some(Duration::from_secs(300)));
+    }
 }
