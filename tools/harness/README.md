@@ -2,32 +2,36 @@
 
 Ratatoskr's service and sync harness orchestrator (package
 `ratatoskr-harness`, bin `harness`). It replaces brokkr's former
-`service`, `sync` and `mock-serve` commands and is run through
-`brokkr run`. It never builds anything: commands that run scripts need the
-`ratatoskr` binary, which `brokkr run --with ratatoskr` builds and hands over
-in `BROKKR_WITH_EXE`. Without it they refuse and print the invocation to use.
+`service`, `sync` and `mock-serve` commands and is run through the
+`[program.*]` entries in `brokkr.toml`, which fix the `harness` profile and,
+for `service` and `sync`, the `ratatoskr` peer. It never builds anything:
+brokkr builds the peer and hands over a launcher in `BROKKR_WITH_EXE` and the
+raw snapshot in `BROKKR_WITH_ARTIFACT`. Without them the script-running
+commands refuse and print the invocation to use.
 
 ## Invocations
 
 ```sh
 # service-harness scripts (crates/app/tests/service-harness/)
-brokkr run harness -- service                          # list
-brokkr run --profile harness --with ratatoskr harness -- service SCRIPT
-brokkr run --profile harness --with ratatoskr harness -- service SCRIPT -N 50 --keep-going
-brokkr run --profile harness --with ratatoskr harness -- service crates/app/tests/service-harness/t1
-brokkr run --profile harness --with ratatoskr harness -- service --all [--filter t1/] [--include-ignored]
+brokkr run service                                     # list
+brokkr run service SCRIPT
+brokkr run service SCRIPT -N 50 --keep-going
+brokkr run service crates/app/tests/service-harness/t1
+brokkr run service --all [--filter t1/] [--include-ignored]
 
 # sync-harness scripts (crates/app/tests/sync-harness/)
-brokkr run harness -- sync                             # list
-brokkr run --profile harness --with ratatoskr harness -- sync SCRIPT
-brokkr run --profile harness --with ratatoskr harness -- sync --all [--filter jmap] [--include-ignored]
+brokkr run sync                                        # list
+brokkr run sync SCRIPT
+brokkr run sync --all [--filter jmap] [--include-ignored]
 
 # saehrimnir in the foreground for manual sessions
-brokkr run harness -- mock-serve --fixture NAME
+brokkr run mock-serve --fixture NAME
 
 # gates
-brokkr run harness -- gate --help
+brokkr run gate --help
 ```
+
+Every token after the program name reaches the tool verbatim; no `--`.
 
 Flags:
 
@@ -69,7 +73,15 @@ The tool spawns `<BROKKR_WITH_EXE> --test-harness SCRIPT` in its own
 process group, from the project root, with:
 
 - `RATATOSKR_HARNESS_ARTEFACT_DIR` - the run's artefact dir
-- `RATATOSKR_HARNESS_BIN_DIR` - the directory holding the binary
+- `RATATOSKR_HARNESS_BINARY` - the raw snapshot (`BROKKR_WITH_ARTIFACT`),
+  which the runtime re-execs as the Service. The launcher's directory is
+  per-run and the snapshot's file name is not guaranteed, so neither a
+  directory nor a name is derived from them.
+
+The launcher passes these through: brokkr merges what the caller changed
+into the peer's recorded cargo environment (`brokkr man run with`).
+`run.toml`'s `profile` is the profile the tool itself was built with, which
+brokkr shares with the peer.
 - `RATATOSKR_HARNESS_MOCK_BINARY`, `RATATOSKR_HARNESS_FIXTURES_DIR` - only
   when the script declares a fixture; the app's runtime starts saehrimnir
   itself

@@ -129,7 +129,7 @@ base64 = "0.23"
 quick-xml = "0.42.0"
 
 # Profiling
-hotpath = "0.32.1"
+hotpath = "0.33.1"
 
 # Optimized release profile
 [profile.release]

@@ -378,7 +378,7 @@ fn lua_data_dir(state: &mut State) -> dellingr::Result<u8> {
         root
     };
     state.set_top(0)?;
-    state.push_string(path.display().to_string())?;
+    state.push_string(&path.display().to_string())?;
     Ok(1)
 }
 
@@ -625,7 +625,7 @@ fn lua_read_text(state: &mut State) -> dellingr::Result<u8> {
     let path = PathBuf::from(state.to_string(1)?);
     let text = std::fs::read_to_string(path).map_err(lua_io)?;
     state.set_top(0)?;
-    state.push_string(text)?;
+    state.push_string(&text)?;
     Ok(1)
 }
 
@@ -633,7 +633,7 @@ fn lua_read_base64(state: &mut State) -> dellingr::Result<u8> {
     let path = PathBuf::from(state.to_string(1)?);
     let bytes = std::fs::read(path).map_err(lua_io)?;
     state.set_top(0)?;
-    state.push_string(STANDARD.encode(bytes))?;
+    state.push_string(&STANDARD.encode(bytes))?;
     Ok(1)
 }
 
@@ -668,7 +668,7 @@ fn lua_write_summary(state: &mut State) -> dellingr::Result<u8> {
     // RATATOSKR_HARNESS_SUMMARY_FILE gets the last summary at the end of run.
     mock::record_summary(&text);
     state.set_top(0)?;
-    state.push_string(path.display().to_string())?;
+    state.push_string(&path.display().to_string())?;
     Ok(1)
 }
 
@@ -683,7 +683,7 @@ fn lua_free_tcp_addr(state: &mut State) -> dellingr::Result<u8> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(lua_io)?;
     let addr = listener.local_addr().map_err(lua_io)?;
     state.set_top(0)?;
-    state.push_string(addr.to_string())?;
+    state.push_string(&addr.to_string())?;
     Ok(1)
 }
 
@@ -755,10 +755,15 @@ fn emit_sidecar_marker(name: &str) -> dellingr::Result<bool> {
     Ok(true)
 }
 
-/// Origin of the marker clock, taken as the first thing `run` does.
+/// Origin of the marker clock. The runner's `main` sets it as its first
+/// statement, before any mode dispatch, so stamps are not early against
+/// brokkr's samples by the startup delay; `run` sets it again as a fallback
+/// for callers that skip the runner (a no-op once set).
 static PROCESS_START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 
-fn mark_process_start() {
+/// Anchor the marker clock at "now". Call as early in the process as
+/// possible; later calls are no-ops.
+pub fn mark_process_start() {
     let _ = PROCESS_START.get_or_init(Instant::now);
 }
 
@@ -776,7 +781,7 @@ fn sidecar_timestamp_us() -> dellingr::Result<i64> {
 
 fn lua_uuid(state: &mut State) -> dellingr::Result<u8> {
     state.set_top(0)?;
-    state.push_string(PlanId::new_v7().to_string())?;
+    state.push_string(&PlanId::new_v7().to_string())?;
     Ok(1)
 }
 
@@ -807,7 +812,7 @@ fn lua_repeat_byte(state: &mut State) -> dellingr::Result<u8> {
     let repeated =
         String::from_utf8(vec![byte; len]).map_err(|error| lua_error_message(error.to_string()))?;
     state.set_top(0)?;
-    state.push_string(repeated)?;
+    state.push_string(&repeated)?;
     Ok(1)
 }
 
@@ -4727,6 +4732,17 @@ fn artefact_dir() -> std::io::Result<PathBuf> {
 }
 
 fn app_binary_path() -> std::io::Result<PathBuf> {
+    // The harness tool hands over the exact binary (brokkr's raw snapshot,
+    // whose file name is not guaranteed to be `ratatoskr`).
+    if let Some((var, path)) = env_first(&["RATATOSKR_HARNESS_BINARY"]) {
+        let candidate = PathBuf::from(&path);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+        return Err(std::io::Error::other(format!(
+            "{var}={path:?} is not a file"
+        )));
+    }
     if let Some((var, dir)) = env_first(&["RATATOSKR_HARNESS_BIN_DIR", "BROKKR_TEST_BIN_DIR"]) {
         let candidate = PathBuf::from(&dir).join("ratatoskr");
         if candidate.exists() {

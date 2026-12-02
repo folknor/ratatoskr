@@ -1,4 +1,9 @@
 fn main() -> app::RunResult {
+    // Zero of the harness marker clock (brokkr's FIFO contract: microseconds
+    // since process start). Taken before anything else so it sits as close
+    // to the exec brokkr samples from as the process allows.
+    app::harness::mark_process_start();
+
     // The parent-death test helper is a hidden mode of this same binary
     // rather than a separate sibling executable. Folding it in means the
     // single `ratatoskr` binary the harness build produces always carries

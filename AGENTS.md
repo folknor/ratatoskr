@@ -45,7 +45,7 @@ Read the doc before starting work in its area. Subagents launched for these task
 
 ### Behavioral gates
 
-- A green `brokkr check` is necessary but NOT sufficient for anything touching sync, actions, calendar, or contacts. It proves the code compiles and unit tests pass, not that real provider sync still behaves. Changes in those areas name and run the relevant service / sync-harness scripts (`harness -- service` / `-- sync`, see Harness), plus `brokkr bench sync` and `harness gate check` where performance is in scope. A change satisfiable by a compile-only replacement is under-gated.
+- A green `brokkr check` is necessary but NOT sufficient for anything touching sync, actions, calendar, or contacts. It proves the code compiles and unit tests pass, not that real provider sync still behaves. Changes in those areas name and run the relevant service / sync-harness scripts (`brokkr run service` / `brokkr run sync`, see Harness), plus `brokkr bench sync` and `brokkr run gate check` where performance is in scope. A change satisfiable by a compile-only replacement is under-gated.
 - No parallel hand-rolled dependency may survive alongside a bifrost equivalent. `scripts/b15-audit.sh` mechanically walks every crate's manifest and module tree for dependencies with a bifrost equivalent, modules claiming provider transport duty, and dead `RATATOSKR_TEST_*` consumers. Re-run it after any deletion or dependency work; every flag is either deleted or retained with a stated rationale.
 
 ### Bash rules
@@ -75,17 +75,18 @@ Lua Service harness scripts live under `crates/app/tests/service-harness/`.
 Sync harness scripts live under `crates/app/tests/sync-harness/`.
 
 The harness commands are in-tree, in the `tools/harness` crate (bin `harness`,
-full reference in `tools/harness/README.md`), run through `brokkr run`. A run
-command needs `--with ratatoskr` so brokkr builds the binary under test; the
-tool itself never builds.
+full reference in `tools/harness/README.md`), run through the `[program.*]`
+entries in `brokkr.toml`. Those own the `harness` profile and the `ratatoskr`
+peer, so brokkr builds the binary under test; the tool itself never builds.
 
-- `brokkr run harness -- service` / `-- sync` - list discovered scripts and parsed frontmatter.
-- `brokkr run --profile harness --with ratatoskr harness -- service <SCRIPT>` - run one
-  Service harness script. A directory runs that cohort; `-N` means cohort cycles.
-- `... harness -- service --all [--filter X]` - run the discovered Service harness suite.
-- `... harness -- sync <SCRIPT>` - run one sync-harness script, PASS/FAIL.
-- `... harness -- sync --all [--filter X] [--include-ignored]` - run every discovered script.
-- `brokkr run harness -- mock-serve --fixture NAME` - saehrimnir in the foreground.
+- `brokkr run service` / `brokkr run sync` - list discovered scripts and parsed frontmatter.
+- `brokkr run service <SCRIPT>` - run one Service harness script. A directory runs that
+  cohort; `-N` means cohort cycles.
+- `brokkr run service --all [--filter X] [--keep-going]` - run the discovered Service harness suite.
+- `brokkr run sync <SCRIPT>` - run one sync-harness script, PASS/FAIL.
+- `brokkr run sync --all [--filter X] [--include-ignored]` - run every discovered script.
+- `brokkr run mock-serve --fixture NAME` - saehrimnir in the foreground.
+- `brokkr run b15-audit` - `scripts/b15-audit.sh` under brokkr's lock.
 
 `saehrimnir` is the external mock-provider server used by sync harness scripts. The
 `ratatoskr --test-harness` runtime starts it itself for a script with `-- fixture:`
@@ -100,10 +101,10 @@ A bench is a bench; the pass/fail judgement is ratatoskr's.
 - `brokkr bench sync --script <SCRIPT> [--iterations N] [--commit REF]` measures one
   sync-harness script (`[bench.sync]`, `tools/benches/sync.lua`) and stores the run in
   brokkr's bench store, printing its UUID.
-- `brokkr run harness -- gate check <NAME> <UUID>` judges that stored run against this
+- `brokkr run gate check <NAME> <UUID>` judges that stored run against this
   host's baseline using the rules in `tools/gates.toml`. Exit 0 pass, 1 breach, 2 cannot
   judge. `gate list` shows every gate and whether this host has a baseline.
-- `brokkr run harness -- gate baseline <NAME> <UUID>` validates a run as a baseline, writes
+- `brokkr run gate baseline <NAME> <UUID>` validates a run as a baseline, writes
   its snapshot to `tools/gate-baselines/<NAME>/<HOST>.json` and prints the TOML pin for
   `[gate.<NAME>.baseline]`. The snapshot is committed: brokkr stores bench runs on its results
   server, outside the repo, and a baseline whose only copy is lost cannot be recovered. Paste the

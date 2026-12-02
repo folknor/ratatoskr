@@ -8,8 +8,18 @@ use serde::Deserialize;
 
 use crate::protocol::resolve_fixture;
 
-/// Env var `brokkr run --with TARGET` sets to the built target's path.
+/// Env var `brokkr run --with TARGET` sets to a per-run launcher that execs
+/// the built target with its cargo-recorded environment merged with the
+/// caller's changes. The harness child is spawned through it.
 pub(crate) const WITH_EXE_ENV: &str = "BROKKR_WITH_EXE";
+
+/// Env var `brokkr run --with TARGET` sets to the raw snapshot of the built
+/// target. Handed to the runtime as the binary it re-execs for the Service.
+pub(crate) const WITH_ARTIFACT_ENV: &str = "BROKKR_WITH_ARTIFACT";
+
+/// The profile this tool was built with. brokkr builds the `--with` peer
+/// with the same profile, so it is the peer's profile too.
+const BUILD_PROFILE: &str = env!("HARNESS_BUILD_PROFILE");
 
 /// The `--with` target every run command needs.
 const WITH_TARGET: &str = "ratatoskr";
@@ -39,39 +49,40 @@ pub(crate) fn artefact_parent(project_root: &Path, kind: &str) -> PathBuf {
 /// The harness binary built by `brokkr run --with ratatoskr`.
 #[derive(Debug, Clone)]
 pub(crate) struct HarnessExe {
+    /// The launcher ([`WITH_EXE_ENV`]); what the tool spawns.
     pub(crate) binary: PathBuf,
-    pub(crate) bin_dir: PathBuf,
+    /// The raw snapshot ([`WITH_ARTIFACT_ENV`]); stable for the whole run,
+    /// unlike the launcher's per-run directory.
+    pub(crate) artifact: PathBuf,
 }
 
 impl HarnessExe {
-    /// Read [`WITH_EXE_ENV`]. `invocation` is the subcommand line shown in
-    /// the refusal, e.g. `service SCRIPT`.
+    /// Read [`WITH_EXE_ENV`] and [`WITH_ARTIFACT_ENV`]. `invocation` is the
+    /// subcommand line shown in the refusal, e.g. `service SCRIPT`.
     pub(crate) fn from_env(invocation: &str) -> Result<Self> {
-        let Some(raw) = std::env::var_os(WITH_EXE_ENV) else {
-            bail!(
-                "{WITH_EXE_ENV} is not set: this command runs the ratatoskr binary and cannot build it. \
-                 Invoke it as: brokkr run --profile harness --with {WITH_TARGET} harness -- {invocation}"
-            );
+        let read = |name: &str| -> Result<PathBuf> {
+            let Some(raw) = std::env::var_os(name) else {
+                bail!(
+                    "{name} is not set: this command runs the ratatoskr binary and cannot build it. \
+                     Invoke it through the brokkr.toml program: brokkr run {invocation} \
+                     (it builds {WITH_TARGET} under the harness profile)"
+                );
+            };
+            let path = PathBuf::from(raw);
+            if !path.is_file() {
+                bail!("{name}={} is not a file", path.display());
+            }
+            Ok(path)
         };
-        let binary = PathBuf::from(raw);
-        if !binary.is_file() {
-            bail!("{WITH_EXE_ENV}={} is not a file", binary.display());
-        }
-        let bin_dir = binary
-            .parent()
-            .map(Path::to_path_buf)
-            .with_context(|| format!("{WITH_EXE_ENV}={} has no parent dir", binary.display()))?;
-        Ok(Self { binary, bin_dir })
+        Ok(Self {
+            binary: read(WITH_EXE_ENV)?,
+            artifact: read(WITH_ARTIFACT_ENV)?,
+        })
     }
 
-    /// Best-effort profile label: the name of the directory the binary sits
-    /// in (`debug`, `release`, `harness`, ...).
+    /// The cargo profile both this tool and the peer were built with.
     pub(crate) fn profile_label(&self) -> String {
-        self.bin_dir
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("unknown")
-            .to_owned()
+        BUILD_PROFILE.to_owned()
     }
 }
 

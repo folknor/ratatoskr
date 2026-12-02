@@ -146,8 +146,11 @@ forbid = [
 
 # - Harness tooling -------------------------------------------------
 #
-# The service and sync harness commands live in-tree, in `tools/harness`
-# (run through `brokkr run`); its README has the invocations. The sync
+# The service and sync harness commands live in-tree, in `tools/harness`,
+# and are reached through the programs below: each owns the harness profile
+# and (where it runs scripts) the ratatoskr peer, so the invocation is just
+# `brokkr run service SCRIPT` / `brokkr run sync --all`. The tool's README
+# has the full set. The sync
 # bench below measures one sync-harness script per iteration, and
 # `harness gate check` judges a stored run against `tools/gates.toml`.
 #
@@ -157,6 +160,35 @@ forbid = [
 [data.harness]
 mock_server_binary = "/home/folk/.cargo/bin/saehrimnir"
 fixtures_dir = "crates/app/tests/sync-fixtures"
+
+[program.service]
+bin = "harness"
+args = ["service"]
+profile = "harness"
+with = ["ratatoskr"]
+
+[program.sync]
+bin = "harness"
+args = ["sync"]
+profile = "harness"
+with = ["ratatoskr"]
+
+[program.gate]
+bin = "harness"
+args = ["gate"]
+profile = "harness"
+with = []
+
+[program.mock-serve]
+bin = "harness"
+args = ["mock-serve"]
+profile = "harness"
+with = []
+
+# Walks every manifest and module tree; run under the global lock so it
+# does not race a build.
+[program.b15-audit]
+command = ["scripts/b15-audit.sh"]
 
 [bench.sync]
 description = "One sync-harness script against a fresh saehrimnir mock, per iteration"

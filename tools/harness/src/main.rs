@@ -1,17 +1,19 @@
 //! `harness`: ratatoskr's service and sync harness orchestrator.
 //!
-//! Run through `brokkr run`, never directly by cargo:
+//! Run through the `brokkr.toml` programs, never directly by cargo:
 //!
 //! ```text
-//! brokkr run --profile harness --with ratatoskr harness -- service SCRIPT
-//! brokkr run --profile harness --with ratatoskr harness -- sync SCRIPT
-//! brokkr run harness -- sync                (bare: list, needs no binary)
-//! brokkr run harness -- mock-serve --fixture NAME
+//! brokkr run service SCRIPT
+//! brokkr run sync SCRIPT
+//! brokkr run mock-serve --fixture NAME
+//! brokkr run gate check NAME UUID
 //! ```
 //!
-//! The tool never builds: under `--with`, brokkr builds the `ratatoskr` bin
-//! and passes its path in `BROKKR_WITH_EXE`. Exit codes: 0 pass, 1 a script
-//! failed, 2 a usage or config error, 130 interrupted.
+//! The tool never builds: the `service` and `sync` programs declare the
+//! `ratatoskr` peer, which brokkr builds and hands over as a launcher in
+//! `BROKKR_WITH_EXE` and a raw snapshot in `BROKKR_WITH_ARTIFACT`. Exit
+//! codes: 0 pass, 1 a script failed, 2 a usage or config error, 130
+//! interrupted.
 
 mod artefacts;
 mod child;

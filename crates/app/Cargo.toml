@@ -47,7 +47,7 @@ sha2 = "0.11"
 blake3 = "1"
 dev-seed = { path = "../dev-seed", optional = true }
 hotpath = { workspace = true, optional = true }
-dellingr = "0.7.1"
+dellingr = "0.8.0"
 reqwest = { workspace = true }
 base64 = { workspace = true }
 

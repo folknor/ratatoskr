@@ -137,7 +137,10 @@ mod tests {
         fs::write(&script, "-- description: x\n").unwrap();
         let ctx = RunCtx {
             project_root: root.clone(),
-            exe: HarnessExe { binary, bin_dir },
+            exe: HarnessExe {
+                artifact: binary.clone(),
+                binary,
+            },
             git: None,
         };
         (root.join("artefacts"), ctx, script)
@@ -193,7 +196,10 @@ mod tests {
         assert!(dir.join("alpha.lua").is_file());
         let toml = fs::read_to_string(dir.join("run.toml")).unwrap();
         assert!(toml.contains("exit_code = 3"), "{toml}");
-        assert!(toml.contains("profile = \"bin\""), "{toml}");
+        assert!(
+            toml.contains(&format!("profile = \"{}\"", env!("HARNESS_BUILD_PROFILE"))),
+            "{toml}"
+        );
 
         let result = run_one(
             &ctx,
@@ -227,7 +233,7 @@ mod tests {
     #[test]
     fn spawn_failure_leaves_breadcrumb() {
         let (parent, mut ctx, script) = setup("spawn_error");
-        ctx.exe.binary = ctx.exe.bin_dir.join("missing");
+        ctx.exe.binary = ctx.exe.binary.with_file_name("missing");
         let err = run_one(
             &ctx,
             &spec(&parent, &script, false, Duration::from_secs(1), &[]),

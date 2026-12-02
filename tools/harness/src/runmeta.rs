@@ -4,8 +4,8 @@
 //! `elapsed_ms`, `exit_code`, `signal`, the `git_*` trio) so one reader
 //! handles old and new runs. Differences from brokkr: `brokkr_version` is
 //! `harness_version`; `features` is gone (the build is `brokkr run`'s, and
-//! its feature set is not visible here); `profile` is the name of the
-//! directory the binary sits in; sync's `[mock]` table is gone because the
+//! its feature set is not visible here); `profile` is the cargo profile this
+//! tool was built with, which `brokkr run --with` shares with the peer; sync's `[mock]` table is gone because the
 //! app's runtime owns the mock now and records it under `mock/`.
 
 use std::fs;
@@ -124,8 +124,8 @@ mod tests {
 
     fn exe() -> HarnessExe {
         HarnessExe {
-            binary: PathBuf::from("/t/harness/ratatoskr"),
-            bin_dir: PathBuf::from("/t/harness"),
+            binary: PathBuf::from("/t/launch/ratatoskr"),
+            artifact: PathBuf::from("/t/artifacts/ratatoskr"),
         }
     }
 
@@ -150,7 +150,10 @@ mod tests {
         .unwrap();
         assert!(body.contains("elapsed_ms = 42"), "{body}");
         assert!(body.contains("exit_code = 0"), "{body}");
-        assert!(body.contains("profile = \"harness\""), "{body}");
+        assert!(
+            body.contains(&format!("profile = \"{}\"", env!("HARNESS_BUILD_PROFILE"))),
+            "{body}"
+        );
         assert!(!body.contains("signal"), "{body}");
         assert!(!body.contains("git_"), "{body}");
         assert!(!body.contains("killed_on_deadline"), "{body}");

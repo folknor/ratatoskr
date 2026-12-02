@@ -27,17 +27,17 @@ The harness fixes these by making waits deterministic by construction and by pre
 The harness used to be orchestrated by project-specific brokkr commands. Those are retired; every piece is now ratatoskr's, and brokkr contributes only generic commands (`run`, `bench`, `results`):
 
 1. **The runtime** - `ratatoskr --test-harness SCRIPT`, in `app`'s harness module (`crates/app/src/harness/`). The dellingr Lua VM, the `ServiceClient` userdata, the `harness.*` primitives, the runtime-owned artefact writers, and the saehrimnir mock lifecycle (`mock.rs`).
-2. **The tool** - `tools/harness` (package `ratatoskr-harness`, bin `harness`). Script discovery and frontmatter, list tables, single runs, soak (`-N`) and suite runners, per-run artefact dirs, `mock-serve`, and the gate verdicts. A root workspace member that nothing depends on. It never builds: `brokkr run --with ratatoskr` builds the binary under test and passes its path in `BROKKR_WITH_EXE` (a program under `brokkr run` cannot build itself).
+2. **The tool** - `tools/harness` (package `ratatoskr-harness`, bin `harness`). Script discovery and frontmatter, list tables, single runs, soak (`-N`) and suite runners, per-run artefact dirs, `mock-serve`, and the gate verdicts. A root workspace member that nothing depends on. It never builds: the `service` and `sync` programs in `brokkr.toml` declare the `ratatoskr` peer, which brokkr builds under the `harness` profile and hands over as a launcher in `BROKKR_WITH_EXE` plus the raw snapshot in `BROKKR_WITH_ARTIFACT` (a program under `brokkr run` cannot build itself). The tool spawns the launcher, so the runtime starts with the peer's recorded cargo environment plus whatever the tool set; it passes the snapshot to the runtime as the binary to re-exec for the Service.
 3. **The bench** - `[bench.sync]` in `brokkr.toml`, script `tools/benches/sync.lua`. One iteration runs one sync-harness script; brokkr stores the run in its bench store.
 
 ```
-brokkr run --profile harness --with ratatoskr harness -- sync foo.lua
+brokkr run sync foo.lua
     |
     +-- brokkr builds `ratatoskr` (harness profile), then the tool
     +-- tool allocates target/harness-runs/sync/<test>/run-N/
-    +-- tool spawns: <BROKKR_WITH_EXE> --test-harness foo.lua   (own process group)
+    +-- tool spawns: <BROKKR_WITH_EXE> --test-harness foo.lua   (launcher; own process group)
     |       env: RATATOSKR_HARNESS_ARTEFACT_DIR=<run dir>
-    |            RATATOSKR_HARNESS_BIN_DIR=<dir of the binary>
+    |            RATATOSKR_HARNESS_BINARY=<BROKKR_WITH_ARTIFACT>
     |            RATATOSKR_HARNESS_MOCK_BINARY / _FIXTURES_DIR   (fixture scripts only)
     +-- runtime starts saehrimnir for `-- fixture:`, exports RATATOSKR_TEST_*_ENDPOINT,
     |   runs the script, tears the mock down
@@ -62,7 +62,7 @@ The harness needs `ServiceClient`'s typed classification (boot exit codes, `Clie
 
 - Argv: `ratatoskr --test-harness <script.lua>`.
 - `RATATOSKR_HARNESS_ARTEFACT_DIR` - the per-run artefact directory. Falls back to `BROKKR_HARNESS_ARTEFACT_DIR`, then `target/service-harness-PID`.
-- `RATATOSKR_HARNESS_BIN_DIR` - the directory holding the `ratatoskr` binary. Falls back to `BROKKR_TEST_BIN_DIR` (which `brokkr test` still sets), then `current_exe()` - which is what a bench gets, since its child runs a snapshot copy. The parent-death test helper is a hidden mode of that same binary (`ratatoskr --parent-death-helper <service_binary> <data_dir>`), not a separate sibling executable, so the capability cannot go missing when no separate helper bin is built.
+- `RATATOSKR_HARNESS_BINARY` - the exact `ratatoskr` binary to re-exec as the Service; the tool sets it to brokkr's raw peer snapshot. Falls back to `RATATOSKR_HARNESS_BIN_DIR` (a directory holding `ratatoskr`; no longer set by the tool), then `BROKKR_TEST_BIN_DIR` (which `brokkr test` still sets), then `current_exe()` - which is what a bench gets, since its child runs a snapshot copy. The parent-death test helper is a hidden mode of that same binary (`ratatoskr --parent-death-helper <service_binary> <data_dir>`), not a separate sibling executable, so the capability cannot go missing when no separate helper bin is built.
 - `RATATOSKR_HARNESS_MOCK_BINARY` and `RATATOSKR_HARNESS_FIXTURES_DIR` - when the first is set and the script declares `-- fixture: NAME`, the runtime starts saehrimnir before any thread exists: `--fixture PATH --readiness-file ARTEFACT/mock/readiness`, stderr to `ARTEFACT/mock/stderr.log`, readiness polled every 50 ms for up to 10 s. It then exports `RATATOSKR_TEST_*_ENDPOINT` into its own environment, so the Service child inherits them, and tears the mock down on every exit path (SIGTERM to its process group, 1.5 s, SIGKILL). On Linux the mock also gets `PR_SET_PDEATHSIG`, so a killed harness cannot orphan it. Without the mock binary variable a fixture is ignored, as it always was.
 - `RATATOSKR_HARNESS_SUMMARY_FILE` - also write the script's `write_summary()` object here, or `{}` if it never called it. Always written when set.
 - `RATATOSKR_HARNESS_RESULT_FILE` - always written when set: `{"success", "error", "marker_span_ms", "wall_ms"}`. `marker_span_ms` follows brokkr's old sync-bench rule: the last `SYNC_START` to the first `SYNC_END` after it, `null` when there is no such pair.
@@ -232,23 +232,24 @@ The data dir copy, protocol/step trace, and `/proc` snapshot for real subprocess
 
 ## CLI surface
 
-`P` below is `brokkr run --profile harness --with ratatoskr harness --`; a listing
-needs no binary, so plain `brokkr run harness --` does.
+Each command is a `[program.*]` entry in `brokkr.toml` that owns the
+`harness` profile and, for `service` and `sync`, the `ratatoskr` peer.
+Arguments after the program name go to the tool verbatim.
 
 ```
-brokkr run harness -- service                           # list discovered scripts + frontmatter
-P service <SCRIPT>                                      # run one, PASS/FAIL
-P service <SCRIPT> -N 200                               # single-script soak
-P service <DIR> -N 50                                   # cohort cycles
-P service --all [--filter X] [-N 50]                    # run everything
-brokkr run harness -- sync                              # list discovered sync-harness scripts
-P sync <SCRIPT>                                         # run one, PASS/FAIL
-P sync --all [--filter X] [--include-ignored]           # run every discovered script
-brokkr run harness -- mock-serve --fixture NAME         # saehrimnir in the foreground
+brokkr run service                                      # list discovered scripts + frontmatter
+brokkr run service <SCRIPT>                             # run one, PASS/FAIL
+brokkr run service <SCRIPT> -N 200                      # single-script soak
+brokkr run service <DIR> -N 50                          # cohort cycles
+brokkr run service --all [--filter X] [-N 50]           # run everything
+brokkr run sync                                         # list discovered sync-harness scripts
+brokkr run sync <SCRIPT>                                # run one, PASS/FAIL
+brokkr run sync --all [--filter X] [--include-ignored]  # run every discovered script
+brokkr run mock-serve --fixture NAME                    # saehrimnir in the foreground
 brokkr bench sync --script <SCRIPT> [--iterations N]    # measure one (3 iterations by default)
-brokkr run harness -- gate check <NAME> <UUID>          # judge a stored run against its gate
-brokkr run harness -- gate baseline <NAME> <UUID>       # snapshot a run as this host's baseline
-brokkr run harness -- gate list                         # gates and their baseline state
+brokkr run gate check <NAME> <UUID>                     # judge a stored run against its gate
+brokkr run gate baseline <NAME> <UUID>                  # snapshot a run as this host's baseline
+brokkr run gate list                                    # gates and their baseline state
 ```
 
 The tool does not embed the Lua VM or `ServiceClient`; it never speaks JSON-RPC.

@@ -108,7 +108,7 @@ impl HarnessSpawn<'_> {
             .arg(self.script_abs)
             .current_dir(self.cwd)
             .env("RATATOSKR_HARNESS_ARTEFACT_DIR", self.artefact_dir)
-            .env("RATATOSKR_HARNESS_BIN_DIR", &self.exe.bin_dir)
+            .env("RATATOSKR_HARNESS_BINARY", &self.exe.artifact)
             .stdin(Stdio::null())
             .stdout(stdout)
             .stderr(stderr)
