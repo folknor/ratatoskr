@@ -795,10 +795,17 @@ impl ChangeStreamConsumer {
                 }
             }
             SyncEvent::Terminated(error) => {
+                // The Display form is only the message key and kind, which
+                // collapses every distinct trigger of a kind into one line
+                // (several unrelated JMAP faults all read as
+                // `SyncState(CapabilityChanged)`). The consented export adds
+                // the operation and bifrost's support text that names the
+                // actual cause; this log is local to the user's own data dir.
                 log::warn!(
-                    "bifrost consumer stream terminated for account {}: {}",
+                    "bifrost consumer stream terminated for account {}: {} - {:?}",
                     self.account_id.0,
-                    error
+                    error,
+                    error.support_consented()
                 );
                 report.terminal = Some(TerminalFailure {
                     result: error_map::account_error_to_operation_result(error),

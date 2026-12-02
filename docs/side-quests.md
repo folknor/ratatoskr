@@ -148,8 +148,16 @@ A sync-touching side-quest wants both.
 - **Post-promotion, ratatoskr-side** from the repo root: for bifrost - a path
   dep compiled from source - the authoritative gate is ratatoskr's own
   `brokkr check` after `bifrost.sh`. For saehrimnir - an installed binary -
-  `saehrimnir.sh`'s `cargo install` compile-gates it, and the behavioral gate is
+  `saehrimnir.sh`'s reinstall compile-gates it, and the behavioral gate is
   a ratatoskr sync-harness run against the reinstalled mock.
+
+A mock that lags its client fails in ways that read like product bugs. When a
+bifrost change tightens a client contract (a new request shape, a new check on
+a response), the mock is often the side that is wrong, and the same error kind
+can have several unrelated triggers. The service log line for a terminated
+consumer stream carries bifrost's consented support export (operation, scope,
+transmission state, support text) for exactly this reason: read it before
+guessing at a cause from the error kind alone.
 
 ## Freeze discipline
 
