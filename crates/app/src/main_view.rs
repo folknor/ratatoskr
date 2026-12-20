@@ -7,6 +7,7 @@ use crate::ui;
 use crate::ui::add_account::AddAccountWizard;
 use crate::ui::layout::{READING_PANE_MIN_WIDTH, SIDEBAR_MIN_WIDTH, THREAD_LIST_MIN_WIDTH};
 use cmdk::current_platform;
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, container, mouse_area, row, stack};
 use iced::{Element, Length, Point, Task};
 
@@ -27,7 +28,8 @@ impl ReadyApp {
                     pop_out::compose::view_compose_window(window_id, state)
                 }
                 PopOutWindow::Calendar(_) => ui::calendar::calendar_layout(&self.calendar)
-                    .map(|m| Message::Calendar(Box::new(m))),
+                    ._map(|m| Message::Calendar(Box::new(m)))
+                    ._boxed(),
             };
         }
 
@@ -44,21 +46,21 @@ impl ReadyApp {
         }
 
         if self.show_settings {
-            let settings_view = self.settings.view().map(Message::Settings);
+            let settings_view = self.settings.view()._map(Message::Settings);
             return container(settings_view)
                 .height(Length::Fill)
                 .width(Length::Fill)
-                .into();
+                ._boxed();
         }
 
         let layout = match self.app_mode {
             AppMode::Calendar => {
                 let calendar_view = ui::calendar::calendar_layout(&self.calendar)
-                    .map(|m| Message::Calendar(Box::new(m)));
+                    ._map(|m| Message::Calendar(Box::new(m)));
                 row![calendar_view].height(Length::Fill)
             }
             AppMode::Mail => {
-                let sidebar = container(self.sidebar.view().map(Message::Sidebar))
+                let sidebar = container(self.sidebar.view()._map(Message::Sidebar))
                     .width(SIDEBAR_MIN_WIDTH)
                     .height(Length::Fill);
 
@@ -66,20 +68,23 @@ impl ReadyApp {
 
                 if is_chat {
                     // Chat view: sidebar + full-width chat timeline
-                    let chat_view = if let Some(ref timeline) = self.chat_timeline {
-                        container(timeline.view().map(Message::ChatTimeline))
+                    let chat_view: Element<'_, Message> =
+                        if let Some(ref timeline) = self.chat_timeline {
+                            container(timeline.view()._map(Message::ChatTimeline))
+                                .width(Length::Fill)
+                                .height(Length::Fill)
+                                ._boxed()
+                        } else {
+                            container(
+                                iced::widget::text("No chat selected")
+                                    .style(ui::theme::TextClass::Muted.style()),
+                            )
+                            .center_x(Length::Fill)
+                            .center_y(Length::Fill)
                             .width(Length::Fill)
                             .height(Length::Fill)
-                    } else {
-                        container(
-                            iced::widget::text("No chat selected")
-                                .style(ui::theme::TextClass::Muted.style()),
-                        )
-                        .center_x(Length::Fill)
-                        .center_y(Length::Fill)
-                        .width(Length::Fill)
-                        .height(Length::Fill)
-                    };
+                            ._boxed()
+                        };
 
                     let status_bar = self.status_bar_view();
                     let content_area = column![chat_view, status_bar,];
@@ -88,7 +93,7 @@ impl ReadyApp {
                     row![sidebar, divider_sidebar, content_area].height(Length::Fill)
                 } else {
                     // Normal mail view: sidebar + thread list + reading pane
-                    let thread_list = container(self.thread_list.view().map(Message::ThreadList))
+                    let thread_list = container(self.thread_list.view()._map(Message::ThreadList))
                         .width(self.thread_list_width)
                         .height(Length::Fill);
 
@@ -128,13 +133,13 @@ impl ReadyApp {
                 .on_move(Message::DividerDragMove)
                 .on_release(Message::DividerDragEnd)
                 .interaction(iced::mouse::Interaction::ResizingHorizontally)
-                .into()
+                ._boxed()
         } else {
-            full_layout.into()
+            full_layout._boxed()
         };
 
         if self.palette.is_open() {
-            let palette_widget = self.palette.view().map(Message::Palette);
+            let palette_widget = self.palette.view()._map(Message::Palette);
 
             let palette_positioned = container(palette_widget)
                 .width(Length::Fill)
@@ -159,7 +164,7 @@ impl ReadyApp {
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_y(iced::Alignment::End);
-            stack![main_layout, indicator_positioned].into()
+            stack![main_layout, indicator_positioned]._boxed()
         } else {
             main_layout
         }
@@ -171,7 +176,7 @@ impl ReadyApp {
     ) -> Element<'a, Message> {
         use ui::layout::{ACCOUNT_MODAL_MAX_HEIGHT, ACCOUNT_MODAL_WIDTH};
 
-        let modal_content = wizard.view().map(Message::AddAccount);
+        let modal_content = wizard.view()._map(Message::AddAccount);
 
         let modal = container(modal_content)
             .width(Length::Fixed(ACCOUNT_MODAL_WIDTH))
@@ -185,7 +190,7 @@ impl ReadyApp {
             .center_x(Length::Fill)
             .center_y(Length::Fill)
             .style(ui::theme::ContainerClass::Content.style())
-            .into()
+            ._boxed()
     }
 
     pub(crate) fn view_with_add_account_modal<'a>(
@@ -196,7 +201,7 @@ impl ReadyApp {
 
         let base_layout = self.view_main_layout();
 
-        let modal_content = wizard.view().map(Message::AddAccount);
+        let modal_content = wizard.view()._map(Message::AddAccount);
 
         // `DialogCard` matches the alert/form dialogs from `ui::dialog`:
         // opaque window-like surface with a soft drop shadow, so the
@@ -217,12 +222,12 @@ impl ReadyApp {
     }
 
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    pub(crate) fn view_main_layout(&self) -> Element<'_, Message> {
-        let sidebar = container(self.sidebar.view().map(Message::Sidebar))
+    pub(crate) fn view_main_layout(&self) -> impl iced::Widget<Message> + '_ {
+        let sidebar = container(self.sidebar.view()._map(Message::Sidebar))
             .width(self.sidebar_width)
             .height(Length::Fill);
         let divider_sidebar = self.build_divider(Divider::Sidebar);
-        let thread_list = container(self.thread_list.view().map(Message::ThreadList))
+        let thread_list = container(self.thread_list.view()._map(Message::ThreadList))
             .width(self.thread_list_width)
             .height(Length::Fill);
         let divider_thread = self.build_divider(Divider::ThreadList);
@@ -249,7 +254,7 @@ impl ReadyApp {
         ]
         .height(Length::Fill);
         let status_bar = self.status_bar_view();
-        column![layout, status_bar].into()
+        column![layout, status_bar]
     }
 
     pub(crate) fn handle_divider_drag(&mut self, point: Point) -> Task<Message> {
@@ -310,7 +315,7 @@ impl ReadyApp {
             .clamp(THREAD_LIST_MIN_WIDTH, max_thread_list);
     }
 
-    pub(crate) fn build_divider(&self, divider: Divider) -> Element<'_, Message> {
+    pub(crate) fn build_divider(&self, divider: Divider) -> impl iced::Widget<Message> + '_ {
         let class = if self.hovered_divider == Some(divider) || self.dragging == Some(divider) {
             ui::theme::ContainerClass::DividerHover
         } else {
@@ -327,7 +332,6 @@ impl ReadyApp {
         .on_enter(Message::DividerHover(divider))
         .on_exit(Message::DividerUnhover)
         .interaction(iced::mouse::Interaction::ResizingHorizontally)
-        .into()
     }
 
     /// Render the status bar, respecting the `sync_status_bar` setting.
@@ -336,9 +340,10 @@ impl ReadyApp {
         if self.settings.sync_status_bar {
             self.status_bar
                 .view_with_system_status(&self.service_health, self.index_rebuild_progress.as_ref())
-                .map(Message::StatusBar)
+                ._map(Message::StatusBar)
+                ._boxed()
         } else {
-            Space::new().width(0).height(0).into()
+            Space::new().width(0).height(0)._boxed()
         }
     }
 }

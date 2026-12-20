@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, text, text_input};
 use iced::{Element, Length};
 
@@ -15,7 +16,7 @@ pub(super) fn primary_button<'a>(
         .padding(PAD_BUTTON)
         .style(theme::ButtonClass::Primary.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 pub(super) fn ghost_button<'a>(
@@ -27,7 +28,7 @@ pub(super) fn ghost_button<'a>(
         .padding(PAD_BUTTON)
         .style(theme::ButtonClass::Ghost.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 pub(super) fn labeled_input<'a>(
@@ -46,7 +47,7 @@ pub(super) fn labeled_input<'a>(
     ]
     .spacing(SPACE_XXXS)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn server_port_row<'a>(
@@ -80,7 +81,7 @@ pub(super) fn server_port_row<'a>(
         .width(Length::FillPortion(1)),
     ]
     .spacing(SPACE_SM)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn security_selector<'a>(
@@ -120,7 +121,7 @@ pub(super) fn security_selector<'a>(
         .style(theme::RadioClass::Settings.style()),
     ]
     .spacing(SPACE_MD)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn auth_method_selector(
@@ -149,7 +150,7 @@ pub(super) fn auth_method_selector(
         .style(theme::RadioClass::Settings.style()),
     ]
     .spacing(SPACE_MD)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn titlecase(s: &str) -> String {

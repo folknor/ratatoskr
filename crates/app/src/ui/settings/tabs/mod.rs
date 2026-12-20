@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::time::Instant;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length};
@@ -76,7 +77,7 @@ pub(super) fn settings_view(state: &Settings) -> Element<'_, SettingsMessage> {
             Some(SettingsSheetPage::EditLabelGroup { .. }) => {
                 labels::label_group_editor_sheet(state)
             }
-            None => column![].into(),
+            None => iced::widget::Column::<iced::Element<'_, _>>::new()._boxed(),
         };
 
         let sheet_panel = container(column![
@@ -151,7 +152,7 @@ pub(super) fn settings_view(state: &Settings) -> Element<'_, SettingsMessage> {
             with_sheet
         }
     } else {
-        content_area.into()
+        content_area._boxed()
     };
 
     row![
@@ -159,7 +160,7 @@ pub(super) fn settings_view(state: &Settings) -> Element<'_, SettingsMessage> {
         iced::widget::rule::vertical(1).style(theme::RuleClass::SidebarDivider.style()),
         main_content,
     ]
-    .into()
+    ._boxed()
 }
 
 fn discard_changes_dialog<'a>() -> Element<'a, SettingsMessage> {
@@ -203,7 +204,7 @@ fn tab_nav(active: Tab) -> Element<'static, SettingsMessage> {
         None,
         SettingsMessage::Close,
     ));
-    col = col.push(Space::new().height(SPACE_XS));
+    col = col.push(Space::new().height(SPACE_XS)._boxed());
 
     for tab in Tab::ALL {
         let is_active = *tab == active;
@@ -225,5 +226,5 @@ fn tab_nav(active: Tab) -> Element<'static, SettingsMessage> {
     .padding(PAD_SIDEBAR)
     .height(Length::Fill)
     .style(theme::ContainerClass::Sidebar.style())
-    .into()
+    ._boxed()
 }

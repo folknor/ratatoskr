@@ -9,7 +9,7 @@ use crate::send::{
     to_bifrost_send_request,
 };
 use crate::sync::SyncRuntime;
-use bifrost_types::{AccountId, DraftHandle, ObjectId};
+use bifrost_types::{AccountId, DraftHandle};
 use std::time::SystemTime;
 
 /// Send an email: build MIME, persist draft, dispatch to provider.
@@ -214,8 +214,20 @@ async fn send_email_inner(
                     receipt.recipients_not_accepted.len()
                 );
             }
-            let sent_message_id = receipt.id;
-            mlog.set_remote_id(&sent_message_id.0);
+            use bifrost_types::SubmissionRef;
+            let remote_id = match &receipt.id {
+                SubmissionRef::Message(id) => Some(id.0.as_str()),
+                SubmissionRef::Scheduled(handle) => Some(handle.0.as_str()),
+                SubmissionRef::ScheduledUnidentified(_) | SubmissionRef::Correlation(_) => None,
+                _ => None,
+            };
+            if let Some(id) = remote_id {
+                mlog.set_remote_id(id);
+            }
+            let scheduled_handle = match &receipt.id {
+                SubmissionRef::Scheduled(handle) => Some(handle.0.as_str()),
+                _ => None,
+            };
             if let Some(scheduled_at) = scheduled_at
                 && let Err(e) = mark_scheduled_delegated(
                     ctx,
@@ -223,7 +235,7 @@ async fn send_email_inner(
                     &account_id_outer,
                     &request,
                     scheduled_at,
-                    &sent_message_id.0,
+                    scheduled_handle,
                 )
                 .await
             {
@@ -360,7 +372,7 @@ async fn mark_scheduled_delegated(
     account_id: &str,
     request: &SendRequest,
     scheduled_at: SystemTime,
-    remote_message_id: &str,
+    remote_message_id: Option<&str>,
 ) -> Result<(), String> {
     let id = id.to_string();
     let account_id = account_id.to_string();
@@ -394,7 +406,7 @@ async fn mark_scheduled_delegated(
             .as_secs(),
     )
     .map_err(|e| format!("scheduled time out of range: {e}"))?;
-    let remote_message_id = remote_message_id.to_string();
+    let remote_message_id = remote_message_id.map(str::to_owned);
     ctx.write_db
         .with_write(move |conn| {
             conn.execute(
@@ -507,22 +519,31 @@ async fn scheduled_send_lifecycle(
         return ActionOutcome::Failed { error };
     }
 
-    let remote = ObjectId(remote_message_id.to_string());
+    let remote = bifrost_types::ScheduledSendHandle(remote_message_id.to_string());
     let result = if let Some(scheduled_at) = scheduled_at {
         action_account
             .engine
             .reschedule_send(&account, remote, scheduled_at)
             .await
-            .map(|new_id| Some(new_id.0))
+            .map(|new_id| Some(Some(new_id.0)))
     } else {
         action_account
             .engine
             .cancel_scheduled_send(&account, remote)
             .await
-            .map(|()| None)
+            .map(|receipt| match receipt {
+                bifrost_types::CancelSendReceipt::Withdrawn(_) => Some(None),
+                _ => None,
+            })
     };
     match result {
-        Ok(new_remote_id) => {
+        Ok(None) => ActionOutcome::Failed {
+            error: ActionError::remote_with_kind(
+                RemoteFailureKind::Permanent,
+                "Provider did not confirm scheduled-send withdrawal",
+            ),
+        },
+        Ok(Some(new_remote_id)) => {
             if let Err(error) =
                 update_scheduled_status(ctx, remote_message_id, scheduled_at, new_remote_id).await
             {

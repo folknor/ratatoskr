@@ -371,6 +371,7 @@ pub const SELECT_MIN_WIDTH: f32 = 140.0;
 
 /// Help tooltip popup width
 pub const HELP_TOOLTIP_WIDTH: f32 = 300.0;
+pub const NATIVE_TOOLTIP_PADDING: f32 = 5.0;
 
 /// Slider handle radius
 pub const SLIDER_HANDLE_RADIUS: f32 = 7.0;

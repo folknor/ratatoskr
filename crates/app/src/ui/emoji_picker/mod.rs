@@ -12,6 +12,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length};
 
@@ -280,7 +281,7 @@ pub fn emoji_picker_view<'a, M: Clone + 'a>(
         .height(Length::Fit.max(EMOJI_PICKER_MAX_HEIGHT))
         .padding(PAD_DROPDOWN)
         .style(theme::ContainerClass::SelectMenu.style())
-        .into()
+        ._boxed()
 }
 
 fn build_search_bar<'a, M: Clone + 'a>(
@@ -292,7 +293,7 @@ fn build_search_bar<'a, M: Clone + 'a>(
         .size(TEXT_SM)
         .padding(PAD_INPUT);
 
-    container(input).width(Length::Fill).into()
+    container(input).width(Length::Fill)._boxed()
 }
 
 fn build_skin_tone_selector<'a, M: Clone + 'a>(
@@ -321,7 +322,7 @@ fn build_skin_tone_selector<'a, M: Clone + 'a>(
             .on_press(map_msg(EmojiPickerMessage::SkinToneSelected(tone)))
             .padding(PAD_BADGE)
             .style(btn_class.style())
-            .into()
+            ._boxed()
         })
         .collect();
 
@@ -338,7 +339,7 @@ fn build_skin_tone_selector<'a, M: Clone + 'a>(
         .align_y(Alignment::Center),
     )
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn build_category_tabs<'a, M: Clone + 'a>(
@@ -368,13 +369,13 @@ fn build_category_tabs<'a, M: Clone + 'a>(
             .on_press(map_msg(EmojiPickerMessage::CategorySelected(cat)))
             .padding(PAD_BADGE)
             .style(btn_class.style())
-            .into()
+            ._boxed()
         })
         .collect();
 
     let tab_row = iced::widget::Row::with_children(tabs).spacing(SPACE_XXXS);
 
-    container(tab_row).width(Length::Fill).into()
+    container(tab_row).width(Length::Fill)._boxed()
 }
 
 fn build_emoji_grid<'a, M: Clone + 'a>(
@@ -410,14 +411,14 @@ fn build_emoji_grid<'a, M: Clone + 'a>(
         .align_x(Alignment::Center)
         .padding(SPACE_LG);
 
-        return empty.into();
+        return empty._boxed();
     }
 
     let grid_col = iced::widget::Column::with_children(grid_rows);
 
     scrollable(container(grid_col).width(Length::Fill))
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 /// Build rows of emoji buttons from a list of (emoji_string, name) pairs.
@@ -451,16 +452,17 @@ fn build_grid_rows<'a, M: Clone + 'a>(
                     .style(theme::ButtonClass::Ghost.style());
 
                     let el: Element<'a, M> = if name.is_empty() {
-                        btn.into()
+                        btn._boxed()
                     } else {
                         iced::widget::tooltip(
                             btn,
-                            text(*name).size(TEXT_XS),
-                            iced::widget::tooltip::Position::Bottom,
+                            container(text(*name).size(TEXT_XS))
+                                .padding(NATIVE_TOOLTIP_PADDING)
+                                .style(theme::ContainerClass::Floating.style()),
                         )
+                        .position(iced::widget::tooltip::Position::Bottom)
                         .gap(SPACE_XXXS)
-                        .style(theme::ContainerClass::Floating.style())
-                        .into()
+                        ._boxed()
                     };
 
                     el
@@ -474,13 +476,13 @@ fn build_grid_rows<'a, M: Clone + 'a>(
                     Space::new()
                         .width(EMOJI_BUTTON_SIZE)
                         .height(EMOJI_BUTTON_SIZE)
-                        .into(),
+                        ._boxed(),
                 );
             }
 
             iced::widget::Row::with_children(row_children)
                 .spacing(SPACE_XXXS)
-                .into()
+                ._boxed()
         })
         .collect()
 }

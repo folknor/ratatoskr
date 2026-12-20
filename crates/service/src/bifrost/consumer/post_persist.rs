@@ -300,6 +300,7 @@ mod tests {
         message.from_address = Some("peer@example.com".to_string());
         message.to_addresses = Some("me@example.com".to_string());
         ConsumerMessageRow {
+            imap_object_id: None,
             search_document: search::SearchDocument {
                 message_id: message.id.clone(),
                 account_id: message.account_id.clone(),

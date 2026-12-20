@@ -136,6 +136,7 @@ pub struct AttachmentCacheInfo {
     pub imap_folder: Option<String>,
     pub imap_uid: Option<i64>,
     pub imap_uidvalidity: Option<i64>,
+    pub imap_object_id: Option<String>,
     pub is_inline: bool,
     pub text_indexed_at: Option<i64>,
     pub extraction_status: Option<String>,
@@ -174,7 +175,7 @@ pub fn find_attachment_cache_info(
         .prepare(
             "SELECT a.id, a.remote_attachment_id, a.blob_id, a.content_hash, \
                     a.mime_type, a.size, a.is_inline, a.text_indexed_at, \
-                    m.imap_folder, m.imap_uid, m.imap_uidvalidity, \
+                    m.imap_folder, m.imap_uid, m.imap_uidvalidity, m.imap_object_id, \
                     t.status AS extraction_status, \
                     b.tombstoned_at AS blob_tombstoned_at, \
                     CASE WHEN b.content_hash IS NOT NULL THEN 1 ELSE 0 END AS blob_present \
@@ -202,6 +203,7 @@ pub fn find_attachment_cache_info(
                     imap_folder: row.get("imap_folder")?,
                     imap_uid: row.get("imap_uid")?,
                     imap_uidvalidity: row.get("imap_uidvalidity")?,
+                    imap_object_id: row.get("imap_object_id")?,
                     is_inline: row.get::<_, i64>("is_inline")? != 0,
                     text_indexed_at: row.get("text_indexed_at")?,
                     extraction_status: row.get("extraction_status")?,

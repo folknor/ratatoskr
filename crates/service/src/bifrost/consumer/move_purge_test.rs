@@ -207,12 +207,7 @@ async fn run_move_and_purge(destination_first: bool) -> (i64, i64) {
     );
 
     let checkpoints: Arc<dyn CheckpointStore> = Arc::new(InMemoryCheckpointStore::new());
-    let engine = Arc::new(
-        SyncEngine::builder()
-            .checkpoints(checkpoints)
-            .build()
-            .unwrap(),
-    );
+    let engine = Arc::new(SyncEngine::builder(checkpoints).build().unwrap());
     let mut consumer = ChangeStreamConsumer::new(
         engine,
         AccountId("acc".to_string()),

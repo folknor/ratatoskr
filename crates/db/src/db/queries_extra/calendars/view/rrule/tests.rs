@@ -731,27 +731,46 @@ fn override_slot_is_subtracted_from_master_expansion() {
     // calendar shows BOTH the original Mar 11 09:00 instance AND the
     // moved override - two events for one slot.
     //
-    // Use a NY-zoned event so the canonical form on the override side
-    // (`YYYYMMDDTHHMMSS;TZID=America/New_York`) lines up with what
-    // `canonical_recurrence_slot` emits during expansion.
     let start = zoned_ts("America/New_York", 2026, 3, 9, 9, 0, 0);
     let mut event = make_event(start, 3600);
     event.timezone = Some("America/New_York".to_string());
-    let mut overrides = HashSet::new();
-    // Override pins the Wed 2026-03-11 09:00 NY slot - matching the
-    // canonical form the master expansion will produce for that day.
-    overrides.insert("20260311T090000;TZID=America/New_York".to_string());
-    let instances = expand_recurrence_with_overrides(&event, "FREQ=DAILY;COUNT=5", &overrides);
-    // 5 candidates (Mon-Fri), 1 phantom subtracted -> 4 emitted.
-    assert_eq!(instances.len(), 4);
-    // None of the kept instances may sit at the Wed 09:00 slot.
-    for inst in &instances {
-        let local = zoned_dt("America/New_York", inst.start_time);
-        assert!(
-            local.date() != civil::date(2026, 3, 11),
-            "phantom override slot was not subtracted"
-        );
+    for key in [
+        "20260311T090000",
+        "20260311T090000;TZID=America/New_York",
+        "20260311T060000;TZID=America/Los_Angeles",
+        "20260311T130000Z",
+    ] {
+        let overrides = HashSet::from([key.to_string()]);
+        let instances = expand_recurrence_with_overrides(&event, "FREQ=DAILY;COUNT=5", &overrides);
+        assert_eq!(instances.len(), 4, "{key}");
+        for inst in &instances {
+            let local = zoned_dt("America/New_York", inst.start_time);
+            assert_ne!(local.date(), civil::date(2026, 3, 11), "{key}");
+        }
     }
+}
+
+#[test]
+fn moved_override_suppresses_slot_even_outside_the_view() {
+    let start = zoned_ts("America/New_York", 2026, 3, 9, 9, 0, 0);
+    let mut master = make_event(start, 3600);
+    master.timezone = Some("America/New_York".to_string());
+    master.uid = Some("series".to_string());
+    master.recurrence_rule = Some("FREQ=DAILY;COUNT=2".to_string());
+
+    let moved = zoned_ts("Europe/Oslo", 2026, 3, 15, 9, 0, 0);
+    let mut override_event = make_event(moved, 3600);
+    override_event.uid = master.uid.clone();
+    override_event.timezone = Some("Europe/Oslo".to_string());
+    override_event.recurrence_id_canonical = Some("20260309T090000".to_string());
+
+    let events =
+        super::super::expand_view_events(vec![master, override_event], start, start + 3 * 86_400);
+    assert_eq!(events.len(), 1);
+    assert_eq!(
+        events[0].start_time,
+        zoned_ts("America/New_York", 2026, 3, 10, 9, 0, 0)
+    );
 }
 
 #[test]

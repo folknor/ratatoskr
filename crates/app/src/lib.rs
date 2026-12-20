@@ -145,16 +145,12 @@ pub fn run_app_blocking() -> RunResult {
     let _ = APP_DATA_DIR.set(app_data_dir);
     let _ = ADMIN_CONFIG.set(admin_config::load().unwrap_or_default());
 
-    let mut app = iced::daemon(App::boot, App::update, App::view)
+    iced::daemon(App::boot, App::update, App::view)
         .title(App::title)
         .theme(App::daemon_theme)
         .scale_factor(|app, _window| app.scale_factor())
         .subscription(App::subscription)
-        .default_font(font::text());
-
-    for f in font::load() {
-        app = app.font(f);
-    }
-
-    app.run()
+        .default_font(font::text())
+        .fonts(font::load())
+        .run()
 }

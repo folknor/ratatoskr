@@ -384,6 +384,12 @@ pub(super) async fn bifrost_attach_handle(
             "test.bifrost_attach received before SyncRuntime was installed".into(),
         )
     })?;
+    sync_runtime
+        .inner()
+        .resident_engine
+        .reserve_injected_account(&params.account_id)
+        .await
+        .map_err(ServiceError::Internal)?;
     let stores = sync_runtime.bifrost_consumer_stores();
     let checkpoint_store =
         crate::bifrost::SqliteCheckpointStore::new(write_db.writer_pool(), read_db.clone());
@@ -410,13 +416,19 @@ pub(super) async fn bifrost_attach_handle(
         INJECT_CHANNEL_CAPACITY
     };
     let (inject_tx, inject_rx) = broadcast::channel(inject_capacity);
+    let fence = bifrost_sync::CheckpointStore::claim_attachment(
+        harness.checkpoints().as_ref(),
+        &account_id,
+    )
+    .await
+    .map_err(|error| ServiceError::Internal(format!("claim synthetic attachment: {error}")))?;
     let mut consumer = crate::bifrost::ChangeStreamConsumer::new(
         harness.engine(),
         account_id.clone(),
         provider,
         stores,
     )
-    .with_checkpoint_store(harness.checkpoints())
+    .with_checkpoint_store(harness.checkpoints(), fence)
     .with_hooks(bifrost_hooks());
     let completion_edge = Arc::new(std::sync::atomic::AtomicBool::new(false));
     {

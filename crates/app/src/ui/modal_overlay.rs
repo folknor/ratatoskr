@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, container, mouse_area};
 use iced::{Element, Length, Padding, mouse};
 
@@ -38,8 +39,8 @@ pub enum ModalSurface {
 /// fire on press anyway, so an unblocked release does no harm.
 #[allow(clippy::needless_pass_by_value)]
 pub fn modal_overlay<'a, Message: Clone + 'a>(
-    base: impl Into<Element<'a, Message>>,
-    content: impl Into<Element<'a, Message>>,
+    base: impl iced::Widget<Message> + 'a,
+    content: impl iced::Widget<Message> + 'a,
     surface: ModalSurface,
     blocker_msg: Message,
 ) -> Element<'a, Message> {
@@ -49,30 +50,27 @@ pub fn modal_overlay<'a, Message: Clone + 'a>(
                 container("")
                     .width(Length::Fill)
                     .height(Length::Fill)
-                    .style(theme::ContainerClass::ModalBackdrop.style())
-                    .into(),
+                    .style(theme::ContainerClass::ModalBackdrop.style()),
                 blocker_msg,
             );
 
-            let centered: Element<'a, Message> = container(content)
+            let centered = container(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .into();
+                .center_y(Length::Fill);
 
-            iced::widget::stack![base.into(), blocker, centered].into()
+            iced::widget::stack![base, blocker, centered]._boxed()
         }
         ModalSurface::Sheet { offset } => {
             let blocker = blocking_mouse_area(
                 container(Space::new().width(Length::Fill).height(Length::Fill))
                     .width(Length::Fill)
-                    .height(Length::Fill)
-                    .into(),
+                    .height(Length::Fill),
                 blocker_msg,
             );
 
-            let sheet: Element<'a, Message> = container(content)
+            let sheet = container(content)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .padding(Padding {
@@ -80,13 +78,12 @@ pub fn modal_overlay<'a, Message: Clone + 'a>(
                     right: 0.0,
                     bottom: 0.0,
                     left: offset,
-                })
-                .into();
+                });
 
-            iced::widget::stack![base.into(), blocker, sheet]
+            iced::widget::stack![base, blocker, sheet]
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .into()
+                ._boxed()
         }
     }
 }
@@ -94,9 +91,9 @@ pub fn modal_overlay<'a, Message: Clone + 'a>(
 /// Wrap a content element in a `mouse_area` configured to absorb every
 /// interactive mouse event so the layer below cannot receive them.
 fn blocking_mouse_area<'a, Message: Clone + 'a>(
-    content: Element<'a, Message>,
+    content: impl iced::Widget<Message> + 'a,
     blocker_msg: Message,
-) -> Element<'a, Message> {
+) -> impl iced::Widget<Message> + 'a {
     let scroll_msg = blocker_msg.clone();
     mouse_area(content)
         .on_press(blocker_msg.clone())
@@ -111,5 +108,4 @@ fn blocking_mouse_area<'a, Message: Clone + 'a>(
         // base layer's pointer / text cursors bleed through to the
         // dimmed area above it.
         .interaction(mouse::Interaction::Idle)
-        .into()
 }

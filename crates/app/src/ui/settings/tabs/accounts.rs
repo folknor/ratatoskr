@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -16,7 +17,7 @@ pub(super) fn accounts_tab(state: &Settings) -> Element<'_, SettingsMessage> {
 
     col = col.push(section("Accounts", vec![accounts_section_body(state)]));
 
-    col.into()
+    col._boxed()
 }
 
 /// Section body that holds the account cards, dividers, and the trailing
@@ -36,7 +37,9 @@ fn accounts_section_body<'a>(state: &'a Settings) -> RowBuilder<'a> {
         for (i, account) in state.managed_accounts.iter().enumerate() {
             if i > 0 {
                 col = col.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
             }
             let internal_pos = position_for(i, internal_n);
@@ -45,8 +48,11 @@ fn accounts_section_body<'a>(state: &'a Settings) -> RowBuilder<'a> {
         }
 
         if n_accounts > 0 {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
 
         let add_internal_pos = position_for(internal_n.saturating_sub(1), internal_n);
@@ -61,9 +67,9 @@ fn accounts_section_body<'a>(state: &'a Settings) -> RowBuilder<'a> {
                 .on_move(SettingsMessage::AccountDragMove)
                 .on_release(SettingsMessage::AccountDragEnd)
                 .on_exit(SettingsMessage::AccountDragEnd)
-                .into()
+                ._boxed()
         } else {
-            col.into()
+            col._boxed()
         }
     })
 }
@@ -92,7 +98,7 @@ fn add_account_button<'a>(position: RowPosition) -> Element<'a, SettingsMessage>
     .style(settings_row_style(position))
     .width(Length::Fill)
     .height(SETTINGS_ROW_HEIGHT)
-    .into()
+    ._boxed()
 }
 
 fn account_card<'a>(
@@ -136,7 +142,8 @@ fn account_card<'a>(
             text(&account.email).size(TEXT_SM).style(text::secondary),
         ]
         .spacing(SPACE_XXXS)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        ._boxed(),
     );
 
     let health_dot = health_indicator(account.health);
@@ -187,7 +194,7 @@ fn account_card<'a>(
         .padding(0)
         .style(settings_row_style(position))
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn health_indicator<'a>(health: AccountHealth) -> Element<'a, SettingsMessage> {
@@ -238,7 +245,7 @@ fn format_last_sync(last_sync_at: Option<i64>) -> String {
 pub(super) fn account_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let editor = match &state.editing_account {
         Some(e) => e,
-        None => return column![].into(),
+        None => return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed(),
     };
 
     let mut col = column![]
@@ -258,7 +265,8 @@ pub(super) fn account_editor_sheet(state: &Settings) -> Element<'_, SettingsMess
                 .size(TEXT_SM)
                 .style(theme::TextClass::Tertiary.style()),
         ]
-        .spacing(SPACE_XXS),
+        .spacing(SPACE_XXS)
+        ._boxed(),
     );
 
     col = col.push(account_editor_names_section(editor));
@@ -306,9 +314,9 @@ pub(super) fn account_editor_sheet(state: &Settings) -> Element<'_, SettingsMess
     if editor.dirty {
         save_btn = save_btn.on_press(SettingsMessage::SaveAccountEditor);
     }
-    col = col.push(save_btn);
+    col = col.push(save_btn._boxed());
 
-    col.into()
+    col._boxed()
 }
 
 fn account_editor_names_section(editor: &AccountEditor) -> Element<'_, SettingsMessage> {

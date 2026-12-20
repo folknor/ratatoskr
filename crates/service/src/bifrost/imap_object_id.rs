@@ -8,7 +8,6 @@
 //! with the current `imap2:` prefix.
 
 const CURRENT_PREFIX: &str = "imap2:";
-const LEGACY_PREFIX: &str = "imap1:";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct DecodedImapObjectId {
@@ -28,9 +27,10 @@ pub(crate) fn encode_imap_object_id(folder: &str, uidvalidity: i64, uid: i64) ->
 }
 
 pub(crate) fn decode_imap_object_id(id: &str) -> Option<DecodedImapObjectId> {
-    let rest = id
-        .strip_prefix(CURRENT_PREFIX)
-        .or_else(|| id.strip_prefix(LEGACY_PREFIX))?;
+    let (prefix, rest) = id.split_once(':')?;
+    if !matches!(prefix, "imap1" | "imap2" | "imap3" | "imap4") {
+        return None;
+    }
     let (len_text, after_len) = rest.split_once(':')?;
     let len = len_text.parse::<usize>().ok()?;
     if after_len.len() < len {
@@ -39,6 +39,10 @@ pub(crate) fn decode_imap_object_id(id: &str) -> Option<DecodedImapObjectId> {
     let folder = after_len.get(..len)?.to_string();
     let rest = after_len.get(len..)?.strip_prefix(':')?;
     let mut parts = rest.split(':');
+    if matches!(prefix, "imap3" | "imap4") {
+        // The generation or view is kept in the original opaque object id.
+        parts.next()?;
+    }
     let uidvalidity = parts.next()?.parse::<u32>().ok()?;
     let uid = parts.next()?.parse::<u32>().ok()?;
     if parts.next().is_some() {

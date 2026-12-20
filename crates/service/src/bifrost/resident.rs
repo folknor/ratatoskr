@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -57,6 +57,7 @@ struct ResidentEngineInner {
     service_generation: u32,
     slots: Mutex<HashMap<String, Arc<ResidentSlot>>>,
     attach_guards: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    injected_accounts: Mutex<HashSet<String>>,
     shutting_down: AtomicBool,
 }
 
@@ -156,6 +157,7 @@ impl ResidentEngine {
                 service_generation,
                 slots: Mutex::new(HashMap::new()),
                 attach_guards: Mutex::new(HashMap::new()),
+                injected_accounts: Mutex::new(HashSet::new()),
                 shutting_down: AtomicBool::new(false),
             }),
         }
@@ -270,6 +272,17 @@ impl ResidentEngine {
         }
     }
 
+    /// Transfer this test account to the synthetic consumer before it claims
+    /// its durable fence. Boot may already have a real attach in progress.
+    pub(crate) async fn reserve_injected_account(&self, account_id: &str) -> Result<(), String> {
+        self.inner
+            .injected_accounts
+            .lock()
+            .await
+            .insert(account_id.to_owned());
+        self.detach_account(account_id).await
+    }
+
     pub async fn attach_account(&self, account_id: &str) -> Result<(), String> {
         if self.inner.shutting_down.load(Ordering::SeqCst) {
             return Err("resident engine is shutting down".to_string());
@@ -283,7 +296,14 @@ impl ResidentEngine {
             )
         };
         let _attach_guard = attach_guard.lock().await;
-        if self.inner.slots.lock().await.contains_key(account_id) {
+        if self
+            .inner
+            .injected_accounts
+            .lock()
+            .await
+            .contains(account_id)
+            || self.inner.slots.lock().await.contains_key(account_id)
+        {
             return Ok(());
         }
 
@@ -868,7 +888,6 @@ async fn resident_consumer_loop(
             inner.stores.clone(),
         )
         .with_containers(containers.clone())
-        .with_checkpoint_store(inner.engine.checkpoints())
         .with_hooks(crate::handlers::test_helpers::bifrost_hooks());
         let result = tokio::select! {
             result = consumer.drive_resident({

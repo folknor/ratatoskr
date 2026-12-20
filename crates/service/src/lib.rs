@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 mod accounts;
 pub mod actions;
 mod attachment_compress;

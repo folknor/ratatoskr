@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -36,7 +37,8 @@ pub(super) fn event_full_modal<'a>(
                 text(cal_name).size(TEXT_SM).style(text::secondary)
             ]
             .spacing(SPACE_XXS)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
     }
 
@@ -48,7 +50,8 @@ pub(super) fn event_full_modal<'a>(
     detail = detail.push(
         text(title_text)
             .size(TEXT_HEADING)
-            .font(crate::font::text_semibold()),
+            .font(crate::font::text_semibold())
+            ._boxed(),
     );
 
     let date_str = format!(
@@ -74,10 +77,11 @@ pub(super) fn event_full_modal<'a>(
         datetime_row = datetime_row.push(
             text(tz)
                 .size(TEXT_SM)
-                .style(theme::TextClass::Muted.style()),
+                .style(theme::TextClass::Muted.style())
+                ._boxed(),
         );
     }
-    detail = detail.push(datetime_row);
+    detail = detail.push(datetime_row._boxed());
 
     if let Some(ref rrule) = event.recurrence_rule {
         detail = detail.push(
@@ -88,7 +92,8 @@ pub(super) fn event_full_modal<'a>(
                     .style(text::secondary),
             ]
             .spacing(SPACE_XXS)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
     }
 
@@ -99,7 +104,7 @@ pub(super) fn event_full_modal<'a>(
             } else {
                 text(&event.location).size(TEXT_MD).style(text::secondary)
             };
-        detail = detail.push(loc_text);
+        detail = detail.push(loc_text._boxed());
     }
 
     if let Some(ref name) = event.organizer_name {
@@ -107,7 +112,8 @@ pub(super) fn event_full_modal<'a>(
             detail = detail.push(
                 text(format!("Organizer: {name}"))
                     .size(TEXT_SM)
-                    .style(text::secondary),
+                    .style(text::secondary)
+                    ._boxed(),
             );
         }
     } else if let Some(ref email) = event.organizer_email
@@ -116,7 +122,8 @@ pub(super) fn event_full_modal<'a>(
         detail = detail.push(
             text(format!("Organizer: {email}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -124,7 +131,8 @@ pub(super) fn event_full_modal<'a>(
         detail = detail.push(
             text("Attendees:")
                 .size(TEXT_SM)
-                .font(crate::font::text_semibold()),
+                .font(crate::font::text_semibold())
+                ._boxed(),
         );
         for att in &event.attendees {
             let icon = match att.rsvp_status.as_str() {
@@ -138,17 +146,19 @@ pub(super) fn event_full_modal<'a>(
             detail = detail.push(
                 text(format!("  {icon} {display}{suffix}"))
                     .size(TEXT_SM)
-                    .style(text::secondary),
+                    .style(text::secondary)
+                    ._boxed(),
             );
         }
     }
 
     if !event.description.is_empty() {
-        detail = detail.push(Space::new().height(SPACE_XXS));
+        detail = detail.push(Space::new().height(SPACE_XXS)._boxed());
         detail = detail.push(
             text(&event.description)
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -162,7 +172,8 @@ pub(super) fn event_full_modal<'a>(
         detail = detail.push(
             text(format!("Reminders: {reminder_text}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -178,11 +189,12 @@ pub(super) fn event_full_modal<'a>(
             text(format!("Your RSVP: {display}"))
                 .size(TEXT_SM)
                 .font(crate::font::text_semibold())
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
-    detail = detail.push(Space::new().height(SPACE_XS));
+    detail = detail.push(Space::new().height(SPACE_XS)._boxed());
     let edit_btn = button(text("Edit").size(TEXT_SM))
         .on_press(CalendarMessage::OpenEventEditor(Some(event.clone())))
         .padding(PAD_BUTTON)
@@ -198,10 +210,11 @@ pub(super) fn event_full_modal<'a>(
                     account_id: event.account_id.clone(),
                 })
                 .padding(PAD_BUTTON)
-                .style(theme::ButtonClass::Ghost.style()),
+                .style(theme::ButtonClass::Ghost.style())
+                ._boxed(),
         );
     }
-    detail = detail.push(action_row);
+    detail = detail.push(action_row._boxed());
 
     let detail_scroll = scrollable(detail).height(Length::Fill);
 
@@ -226,7 +239,8 @@ pub(super) fn event_full_modal<'a>(
         day_col = day_col.push(
             text("No other events")
                 .size(TEXT_XS)
-                .style(theme::TextClass::Muted.style()),
+                .style(theme::TextClass::Muted.style())
+                ._boxed(),
         );
     } else {
         for ev in day_events {
@@ -262,7 +276,7 @@ pub(super) fn event_full_modal<'a>(
                     .style(theme::TextClass::Muted.style()),
             ]
             .spacing(0);
-            day_col = day_col.push(ev_row);
+            day_col = day_col.push(ev_row._boxed());
         }
     }
 
@@ -286,5 +300,5 @@ pub(super) fn event_full_modal<'a>(
         .height(Length::Fill)
         .padding(iced::Padding::from([SPACE_LG, 0.0]))
         .style(theme::ContainerClass::Elevated.style())
-        .into()
+        ._boxed()
 }

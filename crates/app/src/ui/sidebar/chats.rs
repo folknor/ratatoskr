@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -104,7 +105,7 @@ fn chat_entry_card<'a>(
         .padding(0)
         .style(theme::ButtonClass::PinnedSearch { active }.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 /// Compact relative time label used by the CHATS section ("just now", "5m",

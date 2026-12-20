@@ -23,7 +23,7 @@ pub struct TrackingPixelResult {
 // Regex patterns - compiled once via LazyLock
 // ---------------------------------------------------------------------------
 
-/// Matches `<img …>` tags (case-insensitive, non-greedy).
+/// Matches `<img ...>` tags (case-insensitive, non-greedy).
 static IMG_TAG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<img\b[^>]*>").expect("IMG_TAG_RE"));
 

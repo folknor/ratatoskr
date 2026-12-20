@@ -600,7 +600,7 @@ impl ReadyApp {
                 self.sidebar.active_pinned_search = active_id;
                 self.editing_pinned_search = resolve_ref(*editing, persisted_id);
                 // Mirror the active pinned search's `updated_at` onto
-                // the thread list so the "Last updated …" indicator
+                // the thread list so the "Last updated ..." indicator
                 // under the search bar can render. Fall back to "now"
                 // for freshly created rows whose `pinned_searches`
                 // entry has not yet round-tripped through the list

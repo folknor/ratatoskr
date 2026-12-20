@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length, Task};
 
@@ -56,7 +57,7 @@ impl AddAccountWizard {
     pub(super) fn view_protocol_selection(&self) -> Element<'_, AddAccountMessage> {
         let config = match &self.discovery {
             Some(c) => c,
-            None => return column![].into(),
+            None => return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed(),
         };
 
         let mut col = column![
@@ -73,21 +74,21 @@ impl AddAccountWizard {
         .spacing(SPACE_XS)
         .width(Length::Fill);
 
-        col = col.push(Space::new().height(SPACE_MD));
+        col = col.push(Space::new().height(SPACE_MD)._boxed());
 
         for (i, option) in config.options.iter().enumerate() {
             let selected = self.selected_option == Some(i);
             col = col.push(protocol_card_view(option, i, selected));
         }
 
-        col = col.push(Space::new().height(SPACE_MD));
+        col = col.push(Space::new().height(SPACE_MD)._boxed());
         col = col.push(primary_button(
             "Continue",
             AddAccountMessage::ConfirmProtocol,
         ));
         col = col.push(ghost_button("Back", AddAccountMessage::Back));
 
-        col.into()
+        col._boxed()
     }
 }
 
@@ -135,7 +136,7 @@ fn protocol_card_view(
     .padding(0)
     .style(style.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn view_discovering<'a>() -> Element<'a, AddAccountMessage> {
@@ -151,7 +152,7 @@ pub(super) fn view_discovering<'a>() -> Element<'a, AddAccountMessage> {
     .spacing(SPACE_XS)
     .align_x(Alignment::Center)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn protocol_to_db_provider(protocol: &Protocol) -> String {

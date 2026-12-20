@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length, Theme};
 
@@ -95,7 +96,8 @@ pub fn thread_card<'a, M: Clone + 'a>(
                     .style(theme::TextClass::Accent.style()),
             )
             .padding(PAD_BADGE)
-            .style(theme::ContainerClass::KeyBadge.style()),
+            .style(theme::ContainerClass::KeyBadge.style())
+            ._boxed(),
         );
     }
     for &paint in label_paints {
@@ -105,21 +107,24 @@ pub fn thread_card<'a, M: Clone + 'a>(
         indicators = indicators.push(
             icon::reply()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
     if thread.is_forwarded {
         indicators = indicators.push(
             icon::forward()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
     if thread.has_attachments {
         indicators = indicators.push(
             icon::paperclip()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
 
@@ -171,7 +176,7 @@ pub fn thread_card<'a, M: Clone + 'a>(
                 .align_y(Alignment::Center),
             )
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
             container(
                 text(snippet)
@@ -180,7 +185,7 @@ pub fn thread_card<'a, M: Clone + 'a>(
                     .wrapping(text::Wrapping::None),
             )
             .width(Length::Fill)
-            .into()
+            ._boxed()
         };
 
     let snippet_row = row![snippet_slot, indicators].align_y(Alignment::Center);
@@ -211,7 +216,7 @@ pub fn thread_card<'a, M: Clone + 'a>(
         .style(),
     )
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub fn message_card<'a, M: 'a>(thread: &'a Thread) -> Element<'a, M> {
@@ -257,7 +262,7 @@ pub fn message_card<'a, M: 'a>(thread: &'a Thread) -> Element<'a, M> {
         .padding(PAD_CARD)
         .width(Length::Fill)
         .style(theme::ContainerClass::MessageCard.style())
-        .into()
+        ._boxed()
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -307,7 +312,7 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
     .on_press(on_edit_contact(sender_email_owned))
     .padding(0)
     .style(theme::ButtonClass::BareTransparent.style())
-    .into();
+    ._boxed();
 
     let collapse_btn = button(icon::chevron_up().size(ICON_SM).style(text::secondary))
         .on_press(on_toggle(index))
@@ -319,14 +324,16 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
         state_indicators = state_indicators.push(
             icon::reply()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
     if msg.is_forwarded {
         state_indicators = state_indicators.push(
             icon::forward()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
 
@@ -400,7 +407,7 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
         } else {
             unreachable!()
         };
-        container(rendered).padding(PAD_BODY).into()
+        container(rendered).padding(PAD_BODY)._boxed()
     } else {
         let display = msg
             .body_text
@@ -410,18 +417,18 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
         if search_highlight_terms.is_empty() {
             container(text(display).size(TEXT_LG))
                 .padding(PAD_BODY)
-                .into()
+                ._boxed()
         } else {
             container(highlighted_text_body::<M>(display, search_highlight_terms))
                 .padding(PAD_BODY)
-                .into()
+                ._boxed()
         }
     };
 
     let body: Element<'_, M> = container(body_inner)
         .width(Length::Fill)
         .style(theme::ContainerClass::EmailBody.style())
-        .into();
+        ._boxed();
 
     let cal_btn = button(
         row![
@@ -455,7 +462,7 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
         .spacing(SPACE_XS)
         .align_y(Alignment::Center);
         if msg.meeting_invite_uid.is_some() {
-            controls.into()
+            controls._boxed()
         } else {
             column![
                 controls,
@@ -464,7 +471,7 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
                     .style(theme::TextClass::Muted.style())
             ]
             .spacing(SPACE_XXXS)
-            .into()
+            ._boxed()
         }
     });
 
@@ -485,7 +492,7 @@ pub fn expanded_message_card<'a, M: Clone + 'a>(
         .padding(PAD_CARD)
         .width(Length::Fill)
         .style(theme::ContainerClass::MessageCard.style())
-        .into()
+        ._boxed()
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -512,14 +519,16 @@ pub fn collapsed_message_row<'a, M: Clone + 'a>(
         state_indicators = state_indicators.push(
             icon::reply()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
     if msg.is_forwarded {
         state_indicators = state_indicators.push(
             icon::forward()
                 .size(ICON_XS)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
 
@@ -573,7 +582,7 @@ pub fn collapsed_message_row<'a, M: Clone + 'a>(
         .padding(0)
         .style(theme::ButtonClass::CollapsedMessage.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn format_message_date(

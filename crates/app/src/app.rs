@@ -17,6 +17,7 @@ use crate::ui::thread_list::ThreadList;
 use crate::ui::undoable::UndoableText;
 use crate::window_state;
 use cmdk::{BindingTable, Chord, CommandRegistry, FocusedRegion, UndoStack, current_platform};
+use iced::advanced::Widget as _;
 use iced::{Task, Theme};
 use rtsk::db::queries_extra::get_calendar_default_view_sync;
 use rtsk::generation::{GenerationCounter, Nav, PopOut, Search, ThreadDetail};
@@ -862,7 +863,7 @@ impl BootingApp {
         )
         .center_x(iced::Length::Fill)
         .center_y(iced::Length::Fill)
-        .into()
+        ._boxed()
     }
 
     pub(crate) fn title(&self, _window_id: iced::window::Id) -> String {

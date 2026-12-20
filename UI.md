@@ -2,7 +2,9 @@
 
 iced UI for the Ratatoskr email client (`crates/app/`). Uses iced 0.15-dev (Halloy's fork) against a seeded test database.
 
-**iced fork:** `https://github.com/folknor/iced`, branch `sluggrs`. Local checkout at `/home/folk/Programs/sluggrs/repos/iced`. When you need to check what API is available in our iced version, read files in that directory - do not assume upstream iced APIs exist.
+**iced fork:** `https://github.com/folknor/iced`, branch `master`. Local checkout at `research/iced`. When you need to check what API is available in our iced version, read files in that directory - do not assume upstream iced APIs exist.
+
+Return `impl iced::Widget<Message> + '_` from views with a single concrete widget type. Use `Widget::_boxed()` when a branch or a stored child needs an `Element`. The `row![]`, `column![]`, and `stack![]` macros box their children. A later `.push()` on one of these collections takes an `Element`. Custom widgets implement `iced::advanced::widget::Meta`.
 
 ## App module structure (`crates/app/src/`)
 
@@ -57,7 +59,7 @@ Non-component UI: `calendar.rs`, `calendar_month.rs`, `calendar_time_grid.rs`, `
 
 **`iced::mouse` doesn't re-export the `click` submodule.** `iced::mouse` (from `iced::core::mouse` via `iced/src/lib.rs`) only re-exports `Button`, `Cursor`, `Event`, `Interaction`, `ScrollDelta`. To access `Click`, `click::Kind` (Single/Double/Triple), or anything else in the `click` module, use `iced::advanced::mouse::click::Click` and `iced::advanced::mouse::click::Kind`. The `iced::advanced` module re-exports the full `iced::core::mouse` which includes `pub mod click`.
 
-**Programmatic scrolling uses widget operations, not `scrollable` methods.** The fork exposes `iced::widget::operation::{snap_to, snap_to_end, scroll_to}` (re-exported from `runtime::widget::operation`). Each returns a `Task<T>` ready to return from `update()`. Give the `Scrollable` a stable id via `.id("my-scrollable".to_string())`, then call e.g. `iced::widget::operation::snap_to_end::<Message>("my-scrollable".to_string())`. There is no method on `Scrollable` itself for this - go through the operation, not the widget.
+**Programmatic scrolling uses widget operations.** Give the `Scrollable` a stable ID with `.id("my-scrollable")`. Return `iced::widget::operation::scrollable::snap_to_end::<Message>("my-scrollable", iced::widget::operation::Animation::Instant)` from `update()`. The same module provides `snap_to` and `scroll_to`.
 
 **Button `text_color` doesn't reach children with explicit `.style()`.** If you set `text_color` on a button style but the `text()` or icon inside has its own `.style(some_fn)`, the explicit style wins. The button's `text_color` only affects children that don't override it. This means changing a button style's color has no visible effect when all children set their own style - you have to change the text/icon styles too.
 

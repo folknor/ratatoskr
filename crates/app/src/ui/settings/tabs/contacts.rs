@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -15,7 +16,7 @@ const CONTACT_LOCAL_VALUE: &str = "";
 
 pub(super) fn contact_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref editor) = state.contact_editor else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let is_new = editor.contact_id.is_none();
@@ -36,7 +37,8 @@ pub(super) fn contact_editor_sheet(state: &Settings) -> Element<'_, SettingsMess
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
                 ..crate::font::text()
-            }),
+            })
+            ._boxed(),
     );
 
     let picker_open = state.open_select == Some(SelectField::ContactAccount);
@@ -52,7 +54,7 @@ pub(super) fn contact_editor_sheet(state: &Settings) -> Element<'_, SettingsMess
         &state.confirm_delete_contact,
     ));
 
-    col.into()
+    col._boxed()
 }
 
 fn contact_account_selector<'a>(
@@ -199,30 +201,38 @@ fn contact_editor_buttons<'a>(
                 button(text("Confirm delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::ContactConfirmDelete(id.clone()))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Cancel").size(TEXT_LG))
                     .on_press(SettingsMessage::ContactCancelDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Ghost.style()),
+                    .style(theme::ButtonClass::Ghost.style())
+                    ._boxed(),
             );
         } else {
             btn_row = btn_row.push(
                 button(text("Delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::ContactDelete(id.clone()))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         }
     }
 
-    btn_row = btn_row.push(Space::new().width(Length::Fill));
+    btn_row = btn_row.push(Space::new().width(Length::Fill)._boxed());
 
     let is_local = editor.source.as_deref().is_none_or(|s| s == "user");
     if is_local {
         if editor.contact_id.is_some() {
-            btn_row = btn_row.push(text("Auto-saved").size(TEXT_SM).style(text::secondary));
+            btn_row = btn_row.push(
+                text("Auto-saved")
+                    .size(TEXT_SM)
+                    .style(text::secondary)
+                    ._boxed(),
+            );
         } else {
             let can_save = !editor.email.text().trim().is_empty();
             let mut save_btn =
@@ -233,7 +243,7 @@ fn contact_editor_buttons<'a>(
             if can_save {
                 save_btn = save_btn.on_press(SettingsMessage::ContactEditorSave);
             }
-            btn_row = btn_row.push(save_btn);
+            btn_row = btn_row.push(save_btn._boxed());
         }
     } else {
         let can_save = !editor.email.text().trim().is_empty() && editor.dirty;
@@ -244,8 +254,8 @@ fn contact_editor_buttons<'a>(
         if can_save {
             save_btn = save_btn.on_press(SettingsMessage::ContactEditorSave);
         }
-        btn_row = btn_row.push(save_btn);
+        btn_row = btn_row.push(save_btn._boxed());
     }
 
-    btn_row.into()
+    btn_row._boxed()
 }

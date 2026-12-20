@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -99,7 +100,7 @@ pub fn attachment_card<'a, M: 'a + Clone>(
         .on_press(toggle_msg)
         .style(theme::ButtonClass::Ghost.style())
         .padding(PAD_ICON_BTN);
-        bottom_row = bottom_row.push(versions_btn);
+        bottom_row = bottom_row.push(versions_btn._boxed());
     }
 
     let bottom_row_pinned = container(bottom_row)
@@ -126,7 +127,7 @@ pub fn attachment_card<'a, M: 'a + Clone>(
     let mut card_col = column![main_row].spacing(SPACE_XXXS);
 
     if expanded && versions.len() > 1 {
-        card_col = card_col.push(Space::new().height(SPACE_XXS));
+        card_col = card_col.push(Space::new().height(SPACE_XXS)._boxed());
         for (i, ver) in versions.iter().enumerate() {
             let label = format_attachment_version_line(ver, i == 0);
             let on_press = actions
@@ -148,10 +149,11 @@ pub fn attachment_card<'a, M: 'a + Clone>(
                     Space::new().width(ICON_ATTACHMENT_FILE + SPACE_MD),
                     version_btn,
                 ]
-                .align_y(Alignment::Center),
+                .align_y(Alignment::Center)
+                ._boxed(),
             );
         }
-        card_col = card_col.push(Space::new().height(SPACE_XS));
+        card_col = card_col.push(Space::new().height(SPACE_XS)._boxed());
     }
 
     let info_card = container(card_col)
@@ -188,7 +190,7 @@ pub fn attachment_card<'a, M: 'a + Clone>(
     row![info_card, open_btn, save_btn]
         .spacing(SPACE_XS)
         .align_y(Alignment::Start)
-        .into()
+        ._boxed()
 }
 
 fn file_type_icon<'a>(mime_type: Option<&str>) -> iced::widget::Text<'a> {

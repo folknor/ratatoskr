@@ -2,7 +2,7 @@
 /// Subquery that picks the latest message per (account_id, thread_id),
 /// returning `id`, `account_id`, `thread_id`, `from_name`, `from_address`.
 ///
-/// Usage: embed inside a `LEFT JOIN (…) m ON m.account_id = t.account_id AND m.thread_id = t.id`.
+/// Usage: embed inside a `LEFT JOIN (...) m ON m.account_id = t.account_id AND m.thread_id = t.id`.
 pub const LATEST_MESSAGE_SUBQUERY: &str = "\
 SELECT id, account_id, thread_id, from_name, from_address FROM (
   SELECT id, account_id, thread_id, from_name, from_address,

@@ -27,10 +27,10 @@ pub enum AnchorPosition {
 }
 
 pub fn anchored_overlay<'a, Message: 'a>(
-    base: impl Into<iced::Element<'a, Message>>,
+    base: impl Widget<Message, Theme, Renderer> + 'a,
 ) -> AnchoredOverlay<'a, Message> {
     AnchoredOverlay {
-        base: base.into(),
+        base: base._boxed(),
         popup: None,
         on_dismiss: None,
         popup_width: None,
@@ -40,8 +40,8 @@ pub fn anchored_overlay<'a, Message: 'a>(
 }
 
 impl<'a, Message: Clone + 'a> AnchoredOverlay<'a, Message> {
-    pub fn popup(mut self, popup: impl Into<iced::Element<'a, Message>>) -> Self {
-        self.popup = Some(popup.into());
+    pub fn popup(mut self, popup: impl Widget<Message, Theme, Renderer> + 'a) -> Self {
+        self.popup = Some(popup._boxed());
         self
     }
 
@@ -68,15 +68,15 @@ impl<'a, Message: Clone + 'a> AnchoredOverlay<'a, Message> {
     }
 }
 
+impl<Message> iced::advanced::widget::Meta for AnchoredOverlay<'_, Message> {}
+
 impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Message> {
     fn size(&self) -> Size<Length> {
-        self.base.as_widget().size()
+        self.base.size()
     }
 
     fn layout(&mut self, tree: &mut widget::Tree, renderer: &Renderer, limits: &layout::Limits) {
-        self.base
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits);
+        self.base.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
 
@@ -90,7 +90,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget().draw(
+        self.base.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -104,7 +104,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
     fn diff(&mut self, tree: &mut widget::Tree) {
         match &mut self.popup {
             Some(popup) => {
-                tree.diff_children(&mut [self.base.as_widget_mut(), popup.as_widget_mut()]);
+                tree.diff_children(&mut [&mut self.base, popup]);
             }
             None => tree.diff_children(std::slice::from_mut(&mut self.base)),
         }
@@ -118,13 +118,8 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
         renderer: &Renderer,
         operation: &mut dyn widget::Operation<()>,
     ) {
-        self.base.as_widget_mut().operate(
-            &mut tree.children[0],
-            layout,
-            viewport,
-            renderer,
-            operation,
-        );
+        self.base
+            .operate(&mut tree.children[0], layout, viewport, renderer, operation);
     }
 
     fn update(
@@ -137,7 +132,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        self.base.as_widget_mut().update(
+        self.base.update(
             &mut tree.children[0],
             event,
             layout,
@@ -156,13 +151,8 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
         viewport: &Rectangle,
         renderer: &Renderer,
     ) -> mouse::Interaction {
-        self.base.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
+        self.base
+            .mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
     }
 
     fn overlay<'b>(
@@ -180,7 +170,7 @@ impl<Message: Clone> Widget<Message, Theme, Renderer> for AnchoredOverlay<'_, Me
 
         let (first, second) = tree.children.split_at_mut(1);
 
-        let mut overlays = self.base.as_widget_mut().overlay(
+        let mut overlays = self.base.overlay(
             &mut first[0],
             layout,
             renderer,
@@ -250,7 +240,7 @@ fn layout_popup<Message>(
     )
     .width(Length::Fill);
 
-    popup.as_widget_mut().layout(tree, renderer, &limits);
+    popup.layout(tree, renderer, &limits);
     let size = tree.size;
 
     // Calculate X based on position mode
@@ -266,12 +256,6 @@ fn layout_popup<Message>(
     let x = x.clamp(0.0, (window.width - size.width).max(0.0));
 
     Layout::new(size).move_to(Point::new(x, below_y))
-}
-
-impl<'a, Message: Clone + 'a> From<AnchoredOverlay<'a, Message>> for iced::Element<'a, Message> {
-    fn from(overlay: AnchoredOverlay<'a, Message>) -> Self {
-        iced::Element::new(overlay)
-    }
 }
 
 struct AnchoredOverlayLayer<'a, 'b, Message> {
@@ -295,7 +279,7 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, Renderer>
     ) {
         let layout = self.layout;
         renderer.with_layer(Rectangle::with_size(self.window), |renderer| {
-            self.content.as_widget().draw(
+            self.content.draw(
                 self.tree,
                 renderer,
                 theme,
@@ -309,13 +293,8 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, Renderer>
 
     fn operate(&mut self, renderer: &Renderer, operation: &mut dyn widget::Operation<()>) {
         let layout = self.layout;
-        self.content.as_widget_mut().operate(
-            self.tree,
-            layout,
-            &layout.bounds(),
-            renderer,
-            operation,
-        );
+        self.content
+            .operate(self.tree, layout, &layout.bounds(), renderer, operation);
     }
 
     fn update(
@@ -326,7 +305,7 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, Renderer>
         shell: &mut Shell<'_, Message>,
     ) {
         let layout = self.layout;
-        self.content.as_widget_mut().update(
+        self.content.update(
             self.tree,
             event,
             layout,
@@ -359,13 +338,9 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, Renderer>
 
     fn mouse_interaction(&self, cursor: mouse::Cursor, renderer: &Renderer) -> mouse::Interaction {
         let layout = self.layout;
-        let interaction = self.content.as_widget().mouse_interaction(
-            self.tree,
-            layout,
-            cursor,
-            &layout.bounds(),
-            renderer,
-        );
+        let interaction =
+            self.content
+                .mouse_interaction(self.tree, layout, cursor, &layout.bounds(), renderer);
 
         // If cursor is over the overlay but between child widgets (e.g. in
         // spacing gaps), the content returns Interaction::None.  iced treats
@@ -383,7 +358,7 @@ impl<Message: Clone> overlay::Overlay<Message, Theme, Renderer>
         &'c mut self,
         renderer: &Renderer,
     ) -> Vec<overlay::Element<'c, Message, Theme, Renderer>> {
-        self.content.as_widget_mut().overlay(
+        self.content.overlay(
             self.tree,
             self.layout,
             renderer,

@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -9,7 +10,7 @@ use crate::ui::theme;
 
 pub(super) fn import_wizard_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref wizard) = state.import_wizard else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let content: Element<'_, SettingsMessage> = match wizard.step {
@@ -30,10 +31,11 @@ pub(super) fn import_wizard_sheet(state: &Settings) -> Element<'_, SettingsMessa
             .font(iced::Font {
                 weight: iced::font::Weight::Bold,
                 ..crate::font::text()
-            }),
+            })
+            ._boxed(),
     );
     col = col.push(content);
-    col.into()
+    col._boxed()
 }
 
 fn import_step_file_select(_wizard: &ImportWizardState) -> Element<'_, SettingsMessage> {
@@ -84,7 +86,7 @@ fn import_step_mapping<'a>(
 
     col = col.push(import_execute_button());
 
-    col.into()
+    col._boxed()
 }
 
 fn import_file_info_row(path: &str) -> Element<'_, SettingsMessage> {
@@ -170,7 +172,7 @@ fn import_column_mapping_row(
         .padding(0)
         .style(move |theme, status| theme::style_settings_row_button(theme, status, position))
         .width(Length::Fill)
-        .into()
+        ._boxed()
     })
 }
 
@@ -265,7 +267,8 @@ fn import_account_selector<'a>(
         button(text("Local").size(TEXT_SM))
             .style(local_style.style())
             .on_press(SettingsMessage::ImportAccountChanged(None))
-            .padding(PAD_ICON_BTN),
+            .padding(PAD_ICON_BTN)
+            ._boxed(),
     );
 
     for account in accounts {
@@ -280,7 +283,8 @@ fn import_account_selector<'a>(
             button(text(&account.email).size(TEXT_SM))
                 .style(style.style())
                 .on_press(SettingsMessage::ImportAccountChanged(aid))
-                .padding(PAD_ICON_BTN),
+                .padding(PAD_ICON_BTN)
+                ._boxed(),
         );
     }
 
@@ -293,7 +297,7 @@ fn import_account_selector<'a>(
     ])
     .padding(PAD_SETTINGS_ROW)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn import_update_toggle(update_existing: bool) -> Element<'static, SettingsMessage> {
@@ -316,7 +320,7 @@ fn import_execute_button() -> Element<'static, SettingsMessage> {
     .width(Length::Fill)
     .align_x(Alignment::End)
     .padding(PAD_SETTINGS_ROW)
-    .into()
+    ._boxed()
 }
 
 fn import_step_vcf_preview<'a>(
@@ -330,7 +334,7 @@ fn import_step_vcf_preview<'a>(
     }
 
     let Some(import::ImportPreview::Contacts(preview)) = wizard.preview.as_ref() else {
-        return col.into();
+        return col._boxed();
     };
 
     let valid_count = preview.stats.importable;
@@ -358,7 +362,7 @@ fn import_step_vcf_preview<'a>(
 
     col = col.push(import_execute_button());
 
-    col.into()
+    col._boxed()
 }
 
 fn import_vcf_contact_row(row: &::import::ContactPreviewRow) -> RowBuilder<'_> {
@@ -455,10 +459,11 @@ fn import_step_summary(wizard: &ImportWizardState) -> Element<'_, SettingsMessag
         )
         .width(Length::Fill)
         .align_x(Alignment::End)
-        .padding(PAD_SETTINGS_ROW),
+        .padding(PAD_SETTINGS_ROW)
+        ._boxed(),
     );
 
-    col.into()
+    col._boxed()
 }
 
 fn import_stat_row(label: &str, count: usize) -> RowBuilder<'_> {

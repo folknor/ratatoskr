@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
+use iced::advanced::Widget as _;
 use iced::advanced::graphics::futures::subscription;
 use iced::advanced::subscription::Hasher;
 use iced::futures::StreamExt;
@@ -562,7 +563,7 @@ impl StatusBar {
                     .width(Length::Fill)
                     .height(STATUS_BAR_HEIGHT)
                     .style(ContainerClass::StatusBar.style())
-                    .into()
+                    ._boxed()
             }
             ResolvedContent::Warning {
                 text: warning_text,
@@ -576,7 +577,7 @@ impl StatusBar {
                     mouse_area(bar)
                         .on_press(StatusBarMessage::WarningClicked)
                         .interaction(iced::mouse::Interaction::Pointer)
-                        .into()
+                        ._boxed()
                 } else {
                     bar
                 }
@@ -683,7 +684,7 @@ fn build_status_row<'a>(
         .width(Length::Fill)
         .height(STATUS_BAR_HEIGHT)
         .style(ContainerClass::StatusBar.style())
-        .into()
+        ._boxed()
 }
 
 /// Format a number with thousands separators (e.g., 1247 -> "1,247").

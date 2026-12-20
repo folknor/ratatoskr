@@ -25,6 +25,7 @@ fn local_dt(seconds: i64) -> Option<ZonedDateTime> {
         .ok()
         .map(|ts| ts.to_zoned_datetime(TimeZone::system()))
 }
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Padding, Theme};
 
@@ -174,7 +175,7 @@ pub fn time_grid_view<'a, M: 'a + Clone>(
     column![header, all_day, scrollable_grid]
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── Header row ──────────────────────────────────────────
@@ -190,7 +191,8 @@ fn build_header<'a, M: 'a + Clone>(
     header_row = header_row.push(
         container(Space::new())
             .width(TIME_GRID_HOUR_LABEL_WIDTH)
-            .height(TIME_GRID_HEADER_HEIGHT),
+            .height(TIME_GRID_HEADER_HEIGHT)
+            ._boxed(),
     );
 
     for day in &config.days {
@@ -234,11 +236,12 @@ fn build_header<'a, M: 'a + Clone>(
             container(header_btn)
                 .width(col_width)
                 .height(TIME_GRID_HEADER_HEIGHT)
-                .style(style_fn),
+                .style(style_fn)
+                ._boxed(),
         );
     }
 
-    header_row.into()
+    header_row._boxed()
 }
 
 // ── All-day bar ─────────────────────────────────────────
@@ -253,7 +256,7 @@ fn build_all_day_bar<'a, M: 'a + Clone>(
         .iter()
         .any(|d| d.events.iter().any(|e| e.all_day));
     if !has_all_day {
-        return Space::new().height(SPACE_0).into();
+        return Space::new().height(SPACE_0)._boxed();
     }
 
     // Use Shrink height so the bar expands to fit multiple all-day events,
@@ -271,7 +274,8 @@ fn build_all_day_bar<'a, M: 'a + Clone>(
         )
         .width(TIME_GRID_HOUR_LABEL_WIDTH)
         .padding(Padding::from([SPACE_XXXS, SPACE_XXS]))
-        .align_y(Alignment::Center),
+        .align_y(Alignment::Center)
+        ._boxed(),
     );
 
     for day in &config.days {
@@ -280,6 +284,7 @@ fn build_all_day_bar<'a, M: 'a + Clone>(
             container(Space::new().height(TIME_GRID_ALL_DAY_HEIGHT))
                 .width(Length::Fill)
                 .style(theme::ContainerClass::TimeGridCell.style())
+                ._boxed()
         } else {
             let mut col = column![].spacing(SPACE_XXXS);
             let visible = all_day_events.len().min(max_visible_all_day);
@@ -291,18 +296,20 @@ fn build_all_day_bar<'a, M: 'a + Clone>(
                 col = col.push(
                     text(format!("+{overflow} more"))
                         .size(TEXT_XS)
-                        .style(theme::TextClass::Muted.style()),
+                        .style(theme::TextClass::Muted.style())
+                        ._boxed(),
                 );
             }
             container(col)
                 .width(Length::Fill)
                 .padding(Padding::from([SPACE_XXXS, SPACE_XXS]))
                 .style(theme::ContainerClass::TimeGridCell.style())
+                ._boxed()
         };
         bar_row = bar_row.push(cell);
     }
 
-    bar_row.into()
+    bar_row._boxed()
 }
 
 /// A small chip for an all-day event.
@@ -333,7 +340,7 @@ fn all_day_event_chip<'a, M: 'a + Clone>(event: &'a TimeGridEvent, on_click: M) 
     .padding(0)
     .style(theme::ButtonClass::BareTransparent.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Time grid body ──────────────────────────────────────
@@ -368,14 +375,15 @@ fn build_time_grid<'a, M: 'a + Clone>(
                 on_event_click,
                 on_slot_click,
             ))
-            .width(col_width),
+            .width(col_width)
+            ._boxed(),
         );
     }
 
     container(grid_row)
         .width(Length::Fill)
         .height(grid_height)
-        .into()
+        ._boxed()
 }
 
 /// Left column of hour labels (8:00, 9:00, etc.).
@@ -394,14 +402,15 @@ fn build_hour_labels<'a, M: 'a>(config: &'a TimeGridConfig, grid_height: f32) ->
             .height(config.pixels_per_hour)
             .padding(Padding::from([SPACE_XXXS, SPACE_XXS]))
             .align_y(Alignment::Start)
-            .style(theme::ContainerClass::TimeGridHourLabel.style()),
+            .style(theme::ContainerClass::TimeGridHourLabel.style())
+            ._boxed(),
         );
     }
 
     container(col)
         .width(TIME_GRID_HOUR_LABEL_WIDTH)
         .height(grid_height)
-        .into()
+        ._boxed()
 }
 
 /// A single day column with hour slot backgrounds and positioned events.
@@ -424,7 +433,7 @@ fn build_day_column<'a, M: 'a + Clone>(
         return container(col)
             .width(Length::Fill)
             .height(grid_height)
-            .into();
+            ._boxed();
     }
 
     // Lay out events with overlap algorithm, render, and stack on top of slots.
@@ -448,12 +457,12 @@ fn build_day_column<'a, M: 'a + Clone>(
                     .style(theme::ContainerClass::TimeGridNowLine.style()),
             ]
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
-            Space::new().width(0).height(0).into()
+            Space::new().width(0).height(0)._boxed()
         }
     } else {
-        Space::new().width(0).height(0).into()
+        Space::new().width(0).height(0)._boxed()
     };
 
     // Use a stack: slots underneath, events on top, now-line on top of everything.
@@ -464,7 +473,7 @@ fn build_day_column<'a, M: 'a + Clone>(
     container(stack)
         .width(Length::Fill)
         .height(grid_height)
-        .into()
+        ._boxed()
 }
 
 /// Hour slot cells (clickable backgrounds for each hour).
@@ -491,11 +500,12 @@ fn build_hour_slots<'a, M: 'a + Clone>(
             container(slot)
                 .width(Length::Fill)
                 .height(config.pixels_per_hour)
-                .style(theme::ContainerClass::TimeGridCell.style()),
+                .style(theme::ContainerClass::TimeGridCell.style())
+                ._boxed(),
         );
     }
 
-    container(col).width(Length::Fill).into()
+    container(col).width(Length::Fill)._boxed()
 }
 
 // ── Overlap algorithm ───────────────────────────────────
@@ -621,17 +631,20 @@ fn build_events_layer<'a, M: 'a + Clone>(
             .width(Length::Fill)
             .height(grid_height);
 
-        layers.push(positioned.into());
+        layers.push(positioned._boxed());
     }
 
     if layers.is_empty() {
-        return Space::new().width(Length::Fill).height(grid_height).into();
+        return Space::new()
+            .width(Length::Fill)
+            .height(grid_height)
+            ._boxed();
     }
 
     iced::widget::stack(layers)
         .width(Length::Fill)
         .height(grid_height)
-        .into()
+        ._boxed()
 }
 
 /// Render a single event block.
@@ -664,9 +677,9 @@ fn event_block<'a, M: 'a + Clone>(
         ]
         .spacing(SPACE_XXXS)
         .align_y(Alignment::Center)
-        .into()
+        ._boxed()
     } else {
-        label.into()
+        label._boxed()
     };
 
     let inner = container(content_row)
@@ -697,7 +710,7 @@ fn event_block<'a, M: 'a + Clone>(
             .padding(0)
             .width(Length::Fill)
             .style(theme::ButtonClass::BareTransparent.style())
-            .into()
+            ._boxed()
     } else {
         // Split into portions: spacer(col_idx) + event(1) + spacer(remaining).
         let mut r = row![].spacing(SPACE_0).width(Length::Fill);
@@ -711,7 +724,8 @@ fn event_block<'a, M: 'a + Clone>(
                             col_idx as u16
                         },
                     ))
-                    .height(height),
+                    .height(height)
+                    ._boxed(),
             );
         }
 
@@ -720,7 +734,8 @@ fn event_block<'a, M: 'a + Clone>(
                 .on_press(on_click)
                 .padding(0)
                 .width(Length::FillPortion(1))
-                .style(theme::ButtonClass::BareTransparent.style()),
+                .style(theme::ButtonClass::BareTransparent.style())
+                ._boxed(),
         );
 
         let remaining = total_cols - col_idx - 1;
@@ -733,11 +748,12 @@ fn event_block<'a, M: 'a + Clone>(
                             remaining as u16
                         },
                     ))
-                    .height(height),
+                    .height(height)
+                    ._boxed(),
             );
         }
 
-        r.height(height).into()
+        r.height(height)._boxed()
     }
 }
 

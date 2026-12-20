@@ -69,6 +69,7 @@ pub(crate) async fn save_contact(
     }
     let outcome = match (&input.account_id, &input.server_id) {
         (Some(account_id), Some(server_id)) => match update_remote(
+            ctx,
             action_account,
             account_id,
             server_id,
@@ -158,6 +159,7 @@ pub(crate) async fn delete_contact(
 }
 
 async fn update_remote(
+    ctx: &ActionContext,
     action_account: Option<&ResidentActionAccount>,
     account_id: &str,
     server_id: &str,
@@ -184,15 +186,42 @@ async fn update_remote(
         notes: notes.map(|value| Some(value.into())),
         ..Default::default()
     };
-    account
+    let updated = account
         .engine
         .contact_update(
-            &AccountId(account_id.to_string()),
-            ContactId(server_id.to_string()),
+            &AccountId(account_id.to_owned()),
+            ContactId(server_id.to_owned()),
             patch,
         )
         .await
-        .map_err(map_engine_error)
+        .map_err(map_engine_error)?;
+    for warning in updated.warnings() {
+        log::warn!(
+            "Provider stored contact update with advisory: {:?}",
+            warning.kind
+        );
+    }
+    if let Some(new_id) = updated.id()
+        && new_id.0 != server_id
+    {
+        let new_id = new_id.0.clone();
+        let account_id = account_id.to_owned();
+        let server_id = server_id.to_owned();
+        if let Err(error) =
+            ctx.write_db
+                .with_write(move |conn| {
+                    conn.execute(
+                "UPDATE contacts SET server_id = ?3 WHERE account_id = ?1 AND server_id = ?2",
+                rusqlite::params![account_id, server_id, new_id],
+            ).map_err(|error| error.to_string())?;
+                    Ok(())
+                })
+                .await
+        {
+            log::warn!("Contact update committed but local identity update failed: {error}");
+        }
+    }
+    Ok(())
 }
 
 /// Convert a bifrost engine error into an `ActionError` without leaking the

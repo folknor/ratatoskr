@@ -147,7 +147,7 @@ pub(crate) async fn resolve_thread_messages(
         .with_read(move |conn| {
             let mut stmt = conn
                 .prepare(
-                    "SELECT id, imap_folder, imap_uid, imap_uidvalidity \
+                    "SELECT COALESCE(imap_object_id, id), imap_folder, imap_uid, imap_uidvalidity \
                      FROM messages WHERE account_id = ?1 AND thread_id = ?2 \
                      ORDER BY date ASC, id ASC",
                 )
@@ -178,7 +178,9 @@ pub(crate) async fn resolve_thread_messages(
 
     let mut out = Vec::with_capacity(rows.len());
     for (message_id, imap_folder, imap_uid, imap_uidvalidity) in rows {
-        let object_id = if provider == BifrostProviderKind::Imap {
+        let object_id = if provider == BifrostProviderKind::Imap
+            && crate::bifrost::imap_object_id::decode_imap_object_id(&message_id).is_none()
+        {
             let folder =
                 imap_folder.ok_or_else(|| ActionError::db("IMAP message missing folder"))?;
             let uid = imap_uid.ok_or_else(|| ActionError::db("IMAP message missing UID"))?;
@@ -206,7 +208,7 @@ pub(crate) async fn resolve_message_object_id(
         .with_read(move |conn| {
             let mut stmt = conn
                 .prepare(
-                    "SELECT id, imap_folder, imap_uid, imap_uidvalidity \
+                    "SELECT COALESCE(imap_object_id, id), imap_folder, imap_uid, imap_uidvalidity \
                      FROM messages WHERE account_id = ?1 AND id = ?2",
                 )
                 .map_err(|error| format!("prepare message object id: {error}"))?;
@@ -237,7 +239,9 @@ pub(crate) async fn resolve_message_object_id(
             "message {message_id} not found"
         )));
     };
-    if provider == BifrostProviderKind::Imap {
+    if provider == BifrostProviderKind::Imap
+        && crate::bifrost::imap_object_id::decode_imap_object_id(&message_id).is_none()
+    {
         let folder = imap_folder.ok_or_else(|| ActionError::db("IMAP message missing folder"))?;
         let uid = imap_uid.ok_or_else(|| ActionError::db("IMAP message missing UID"))?;
         let uidvalidity =

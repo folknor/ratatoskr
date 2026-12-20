@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Color, Element, Length};
 
@@ -34,7 +35,7 @@ impl DropdownIcon<'_> {
             DropdownIcon::Icon(codepoint) => icon::to_icon(codepoint)
                 .size(ICON_XL)
                 .style(text::secondary)
-                .into(),
+                ._boxed(),
             DropdownIcon::ColorDot(color) => color_dot_sized(color, size),
             DropdownIcon::Radio { selected } => radio_circle(selected),
         }
@@ -85,7 +86,7 @@ pub fn dropdown<'a, M: Clone + 'a>(
     .height(DROPDOWN_TRIGGER_HEIGHT);
 
     if !open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let menu_items: Vec<Element<'a, M>> = items
@@ -115,7 +116,7 @@ pub fn dropdown<'a, M: Clone + 'a>(
                 .style(),
             )
             .width(Length::Fill)
-            .into()
+            ._boxed()
         })
         .collect();
 
@@ -128,7 +129,7 @@ pub fn dropdown<'a, M: Clone + 'a>(
         .popup(menu)
         .popup_width(SIDEBAR_MIN_WIDTH)
         .on_dismiss(on_toggle)
-        .into()
+        ._boxed()
 }
 
 /// A select widget for choosing from a list of text options.
@@ -161,7 +162,7 @@ pub fn select<'a, M: Clone + 'a>(
     .width(SELECT_MIN_WIDTH);
 
     if !open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let menu_items: Vec<Element<'a, M>> = options
@@ -177,7 +178,8 @@ pub fn select<'a, M: Clone + 'a>(
             if is_selected {
                 label_row = label_row.push(
                     container(icon::check().size(ICON_MD).style(text::base))
-                        .align_y(Alignment::Center),
+                        .align_y(Alignment::Center)
+                        ._boxed(),
                 );
             }
 
@@ -196,7 +198,7 @@ pub fn select<'a, M: Clone + 'a>(
                 .style(),
             )
             .width(Length::Fill)
-            .into()
+            ._boxed()
         })
         .collect();
 
@@ -207,7 +209,7 @@ pub fn select<'a, M: Clone + 'a>(
     crate::ui::anchored_overlay::anchored_overlay(trigger)
         .popup(menu)
         .on_dismiss(on_toggle.clone())
-        .into()
+        ._boxed()
 }
 
 /// Icon kinds supported in `select_with_icons`. Kept narrow on purpose -
@@ -259,8 +261,11 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
         .align_y(Alignment::Center);
 
     if let Some(kind) = trigger_icon {
-        trigger_row =
-            trigger_row.push(container(kind.into_element::<M>()).align_y(Alignment::Center));
+        trigger_row = trigger_row.push(
+            container(kind.into_element::<M>())
+                .align_y(Alignment::Center)
+                ._boxed(),
+        );
     }
 
     let label_style: fn(&iced::Theme) -> iced::widget::text::Style = if enabled {
@@ -269,7 +274,9 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
         theme::TextClass::Tertiary.style()
     };
     trigger_row = trigger_row.push(
-        container(text(trigger_label).size(TEXT_MD).style(label_style)).align_y(Alignment::Center),
+        container(text(trigger_label).size(TEXT_MD).style(label_style))
+            .align_y(Alignment::Center)
+            ._boxed(),
     );
 
     if enabled {
@@ -279,7 +286,8 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
                     .size(ICON_SM)
                     .style(theme::TextClass::Tertiary.style()),
             )
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
     }
 
@@ -292,7 +300,7 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
     }
 
     if !enabled || !open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let menu_items: Vec<Element<'a, M>> = options
@@ -301,18 +309,23 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
             let is_selected = selected_value == Some(opt.value.as_str());
             let mut item_row = row![].spacing(SPACE_XS).align_y(Alignment::Center);
             if let Some(kind) = opt.icon {
-                item_row =
-                    item_row.push(container(kind.into_element::<M>()).align_y(Alignment::Center));
+                item_row = item_row.push(
+                    container(kind.into_element::<M>())
+                        .align_y(Alignment::Center)
+                        ._boxed(),
+                );
             }
             item_row = item_row.push(
                 container(text(opt.label).size(TEXT_MD).style(text::base))
                     .width(Length::Fill)
-                    .align_y(Alignment::Center),
+                    .align_y(Alignment::Center)
+                    ._boxed(),
             );
             if is_selected {
                 item_row = item_row.push(
                     container(icon::check().size(ICON_MD).style(text::base))
-                        .align_y(Alignment::Center),
+                        .align_y(Alignment::Center)
+                        ._boxed(),
                 );
             }
             button(
@@ -330,7 +343,7 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
                 .style(),
             )
             .width(Length::Fill)
-            .into()
+            ._boxed()
         })
         .collect();
 
@@ -341,5 +354,5 @@ pub fn select_with_icons<'a, M: Clone + 'a>(
     crate::ui::anchored_overlay::anchored_overlay(trigger)
         .popup(menu)
         .on_dismiss(on_toggle.clone())
-        .into()
+        ._boxed()
 }

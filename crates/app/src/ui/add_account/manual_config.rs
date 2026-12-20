@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
 use iced::{Element, Length, Task};
 
@@ -34,7 +35,7 @@ fn custom_oidc_fields(cfg: &CustomOidcConfig) -> Element<'_, AddAccountMessage> 
                 .width(Length::Fill),
         ]
         .spacing(SPACE_XXXS)
-        .into()
+        ._boxed()
     }
 
     column![
@@ -59,7 +60,7 @@ fn custom_oidc_fields(cfg: &CustomOidcConfig) -> Element<'_, AddAccountMessage> 
         ),
     ]
     .spacing(SPACE_SM)
-    .into()
+    ._boxed()
 }
 
 impl AddAccountWizard {
@@ -203,15 +204,26 @@ impl AddAccountWizard {
                 .font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..font::text()
-                }),
+                })
+                ._boxed(),
         );
 
         if let Some(ref err) = self.error {
-            col = col.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
+            col = col.push(
+                text(err.as_str())
+                    .size(TEXT_SM)
+                    .style(text::danger)
+                    ._boxed(),
+            );
         }
 
         // Provider type selection
-        col = col.push(text("Provider").size(TEXT_SM).style(text::secondary));
+        col = col.push(
+            text("Provider")
+                .size(TEXT_SM)
+                .style(text::secondary)
+                ._boxed(),
+        );
         let mut provider_row = row![].spacing(SPACE_XS);
         for &p in ManualProvider::ALL {
             let selected = self.manual_config.selected_provider == Some(p);
@@ -229,16 +241,22 @@ impl AddAccountWizard {
                 .on_press(AddAccountMessage::SelectManualProvider(p))
                 .padding(0)
                 .style(style.style())
-                .width(Length::FillPortion(1)),
+                .width(Length::FillPortion(1))
+                ._boxed(),
             );
         }
-        col = col.push(provider_row);
+        col = col.push(provider_row._boxed());
 
         // Show fields based on selected provider
         match self.manual_config.selected_provider {
             Some(ManualProvider::Imap) => {
-                col = col.push(Space::new().height(SPACE_XS));
-                col = col.push(text("Incoming (IMAP)").size(TEXT_XL).style(text::base));
+                col = col.push(Space::new().height(SPACE_XS)._boxed());
+                col = col.push(
+                    text("Incoming (IMAP)")
+                        .size(TEXT_XL)
+                        .style(text::base)
+                        ._boxed(),
+                );
                 col = col.push(server_port_row(
                     "imap.example.com",
                     &self.auth_state.imap_host,
@@ -252,7 +270,12 @@ impl AddAccountWizard {
                     AddAccountMessage::ManualImapSecurityChanged,
                 ));
 
-                col = col.push(text("Outgoing (SMTP)").size(TEXT_XL).style(text::base));
+                col = col.push(
+                    text("Outgoing (SMTP)")
+                        .size(TEXT_XL)
+                        .style(text::base)
+                        ._boxed(),
+                );
                 col = col.push(server_port_row(
                     "smtp.example.com",
                     &self.auth_state.smtp_host,
@@ -267,7 +290,7 @@ impl AddAccountWizard {
                 ));
             }
             Some(ManualProvider::Jmap) => {
-                col = col.push(Space::new().height(SPACE_XS));
+                col = col.push(Space::new().height(SPACE_XS)._boxed());
                 col = col.push(
                     column![
                         text("JMAP Session URL")
@@ -283,18 +306,29 @@ impl AddAccountWizard {
                         .style(theme::TextInputClass::Settings.style())
                         .width(Length::Fill),
                     ]
-                    .spacing(SPACE_XXXS),
+                    .spacing(SPACE_XXXS)
+                    ._boxed(),
                 );
 
                 // Auth method selector
-                col = col.push(text("Authentication").size(TEXT_SM).style(text::secondary));
+                col = col.push(
+                    text("Authentication")
+                        .size(TEXT_SM)
+                        .style(text::secondary)
+                        ._boxed(),
+                );
                 col = col.push(auth_method_selector(self.manual_config.auth_method));
             }
             Some(ManualProvider::CustomOidcImap) => {
-                col = col.push(Space::new().height(SPACE_XS));
+                col = col.push(Space::new().height(SPACE_XS)._boxed());
                 col = col.push(custom_oidc_fields(&self.manual_config.custom_oidc));
 
-                col = col.push(text("Incoming (IMAP)").size(TEXT_XL).style(text::base));
+                col = col.push(
+                    text("Incoming (IMAP)")
+                        .size(TEXT_XL)
+                        .style(text::base)
+                        ._boxed(),
+                );
                 col = col.push(server_port_row(
                     "imap.corp.example",
                     &self.auth_state.imap_host,
@@ -308,7 +342,12 @@ impl AddAccountWizard {
                     AddAccountMessage::ManualImapSecurityChanged,
                 ));
 
-                col = col.push(text("Outgoing (SMTP)").size(TEXT_XL).style(text::base));
+                col = col.push(
+                    text("Outgoing (SMTP)")
+                        .size(TEXT_XL)
+                        .style(text::base)
+                        ._boxed(),
+                );
                 col = col.push(server_port_row(
                     "smtp.corp.example",
                     &self.auth_state.smtp_host,
@@ -323,7 +362,7 @@ impl AddAccountWizard {
                 ));
             }
             Some(ManualProvider::CustomOidcJmap) => {
-                col = col.push(Space::new().height(SPACE_XS));
+                col = col.push(Space::new().height(SPACE_XS)._boxed());
                 col = col.push(custom_oidc_fields(&self.manual_config.custom_oidc));
 
                 col = col.push(
@@ -341,18 +380,29 @@ impl AddAccountWizard {
                         .style(theme::TextInputClass::Settings.style())
                         .width(Length::Fill),
                     ]
-                    .spacing(SPACE_XXXS),
+                    .spacing(SPACE_XXXS)
+                    ._boxed(),
                 );
             }
             Some(ManualProvider::Gmail) | Some(ManualProvider::Microsoft365) => {
-                col = col.push(Space::new().height(SPACE_XS));
+                col = col.push(Space::new().height(SPACE_XS)._boxed());
                 // Auth method selector
-                col = col.push(text("Authentication").size(TEXT_SM).style(text::secondary));
+                col = col.push(
+                    text("Authentication")
+                        .size(TEXT_SM)
+                        .style(text::secondary)
+                        ._boxed(),
+                );
                 col = col.push(auth_method_selector(self.manual_config.auth_method));
 
                 // If password auth, show IMAP/SMTP fields
                 if self.manual_config.auth_method == ManualAuthMethod::Password {
-                    col = col.push(text("Incoming (IMAP)").size(TEXT_XL).style(text::base));
+                    col = col.push(
+                        text("Incoming (IMAP)")
+                            .size(TEXT_XL)
+                            .style(text::base)
+                            ._boxed(),
+                    );
                     col = col.push(server_port_row(
                         "imap.example.com",
                         &self.auth_state.imap_host,
@@ -366,7 +416,12 @@ impl AddAccountWizard {
                         AddAccountMessage::ManualImapSecurityChanged,
                     ));
 
-                    col = col.push(text("Outgoing (SMTP)").size(TEXT_XL).style(text::base));
+                    col = col.push(
+                        text("Outgoing (SMTP)")
+                            .size(TEXT_XL)
+                            .style(text::base)
+                            ._boxed(),
+                    );
                     col = col.push(server_port_row(
                         "smtp.example.com",
                         &self.auth_state.smtp_host,
@@ -385,12 +440,13 @@ impl AddAccountWizard {
                 col = col.push(
                     text("Select a provider type above to continue.")
                         .size(TEXT_SM)
-                        .style(text::secondary),
+                        .style(text::secondary)
+                        ._boxed(),
                 );
             }
         }
 
-        col = col.push(Space::new().height(SPACE_SM));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
         if self.manual_config.selected_provider.is_some() {
             col = col.push(primary_button(
                 "Continue",
@@ -399,6 +455,6 @@ impl AddAccountWizard {
         }
         col = col.push(ghost_button("Back", AddAccountMessage::Back));
 
-        scrollable(col).spacing(SCROLLBAR_SPACING).into()
+        scrollable(col).spacing(SCROLLBAR_SPACING)._boxed()
     }
 }

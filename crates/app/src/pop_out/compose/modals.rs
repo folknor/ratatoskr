@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, scrollable, text, text_input};
 use iced::{Alignment, Element, Length};
 
@@ -54,7 +55,7 @@ pub(super) fn bcc_nudge_banner<'a>(
     .padding(PAD_CONTENT)
     .width(Length::Fill)
     .style(theme::ContainerClass::Elevated.style())
-    .into()
+    ._boxed()
 }
 
 pub(super) fn bulk_paste_banner_view<'a>(
@@ -94,7 +95,7 @@ pub(super) fn bulk_paste_banner_view<'a>(
     .padding(PAD_CONTENT)
     .width(Length::Fill)
     .style(theme::ContainerClass::Elevated.style())
-    .into()
+    ._boxed()
 }
 
 pub(super) fn save_as_group_dialog<'a>(
@@ -132,7 +133,12 @@ pub(super) fn save_as_group_dialog<'a>(
     .spacing(SPACE_SM);
 
     if let Some(ref err) = state.save_group_error {
-        body = body.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
+        body = body.push(
+            text(err.as_str())
+                .size(TEXT_SM)
+                .style(text::danger)
+                ._boxed(),
+        );
     }
 
     let save_disabled = state.save_group_name.trim().is_empty() || state.save_group_in_flight;
@@ -247,7 +253,7 @@ pub(super) fn token_context_menu<'a>(
         .padding(PAD_DROPDOWN)
         .style(theme::ContainerClass::SelectMenu.style())
         .width(180.0)
-        .into()
+        ._boxed()
 }
 
 pub(super) fn discard_confirmation<'a>(window_id: iced::window::Id) -> Element<'a, Message> {
@@ -294,13 +300,13 @@ pub(super) fn attachment_list<'a>(
         .spacing(SPACE_XS)
         .align_y(Alignment::Center);
 
-        items = items.push(att_row);
+        items = items.push(att_row._boxed());
     }
 
     container(items)
         .padding(PAD_CONTENT)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 pub(super) fn autocomplete_dropdown<'a>(
@@ -332,7 +338,7 @@ pub(super) fn autocomplete_dropdown<'a>(
             ]
             .spacing(SPACE_XS)
             .align_y(Alignment::Center)
-            .into()
+            ._boxed()
         } else if let Some(ref name) = entry.display_name {
             column![
                 text(name).size(TEXT_SM).style(text::base),
@@ -341,9 +347,9 @@ pub(super) fn autocomplete_dropdown<'a>(
                     .style(theme::TextClass::Tertiary.style()),
             ]
             .spacing(SPACE_XXXS)
-            .into()
+            ._boxed()
         } else {
-            text(&entry.email).size(TEXT_SM).style(text::base).into()
+            text(&entry.email).size(TEXT_SM).style(text::base)._boxed()
         };
 
         let row_btn = button(content)
@@ -355,14 +361,14 @@ pub(super) fn autocomplete_dropdown<'a>(
             .padding(PAD_INPUT)
             .style(row_style);
 
-        items = items.push(container(row_btn).width(Length::Fill));
+        items = items.push(container(row_btn).width(Length::Fill)._boxed());
     }
 
     container(scrollable(items).height(Length::Shrink))
         .height(Length::Fit.max(AUTOCOMPLETE_MAX_HEIGHT))
         .width(Length::Fill)
         .style(theme::ContainerClass::Elevated.style())
-        .into()
+        ._boxed()
 }
 
 pub(super) fn link_dialog<'a>(

@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Padding, Task};
 
@@ -580,7 +581,7 @@ impl ReadingPane {
         ctx: &CommandContext,
     ) -> Element<'_, Message> {
         match self.current_thread.as_ref() {
-            None => empty_reading_pane().map(Message::ReadingPane),
+            None => empty_reading_pane()._map(Message::ReadingPane)._boxed(),
             Some(thread_ref) => {
                 thread_view_with_commands(self, thread_ref, registry, binding_table, ctx)
             }
@@ -607,14 +608,15 @@ fn thread_view_with_commands<'a>(
             &pane.thread_labels,
             ctx.allows_set_keywords(),
         )
-        .map(Message::ReadingPane),
+        ._map(Message::ReadingPane)
+        ._boxed(),
     );
 
     // Command-backed toolbar
     col = col.push(command_toolbar(registry, binding_table, ctx));
 
-    col = col.push(message_list(pane).map(Message::ReadingPane));
-    col.into()
+    col = col.push(message_list(pane)._map(Message::ReadingPane)._boxed());
+    col._boxed()
 }
 
 /// Build the reading pane toolbar from command registry metadata.
@@ -674,7 +676,7 @@ fn command_toolbar<'a>(
             ..PAD_CONTENT
         })
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── View helpers ────────────────────────────────────────
@@ -686,7 +688,7 @@ fn empty_reading_pane<'a>() -> Element<'a, ReadingPaneMessage> {
     ))
     .width(Length::Fill)
     .height(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -706,7 +708,7 @@ fn thread_view<'a>(
     ));
 
     col = col.push(message_list(pane));
-    col.into()
+    col._boxed()
 }
 
 fn thread_header<'a>(
@@ -778,12 +780,13 @@ fn thread_header<'a>(
                         ..Default::default()
                     },
                     ..Default::default()
-                }),
+                })
+                ._boxed(),
         );
     }
 
-    info_row = info_row.push(Space::new().width(Length::Fill));
-    info_row = info_row.push(expand_collapse_btn);
+    info_row = info_row.push(Space::new().width(Length::Fill)._boxed());
+    info_row = info_row.push(expand_collapse_btn._boxed());
 
     container(
         column![
@@ -800,7 +803,7 @@ fn thread_header<'a>(
         bottom: SPACE_XXS,
         ..PAD_CONTENT
     })
-    .into()
+    ._boxed()
 }
 
 /// Check if a message's content matches any of the search terms (case-insensitive).
@@ -871,12 +874,12 @@ fn message_list<'a>(pane: &'a ReadingPane) -> Element<'a, ReadingPaneMessage> {
         }
     }
 
-    msg_col = msg_col.push(Space::new().height(SPACE_MD));
+    msg_col = msg_col.push(Space::new().height(SPACE_MD)._boxed());
 
     scrollable(msg_col)
         .spacing(SCROLLBAR_SPACING)
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── Attachment group ────────────────────────────────────
@@ -998,7 +1001,7 @@ fn attachment_group<'a>(
         left: 0.0,
     })
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 /// Open a URL in the system default browser.

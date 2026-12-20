@@ -34,7 +34,7 @@
 //! ## Notifications
 //!
 //! After every successful `commit()` the task awaits a
-//! `Notification::IndexCommitted` send via `send_timeout(30 s, …)`.
+//! `Notification::IndexCommitted` send via `send_timeout(30 s, ...)`.
 //! On timeout: log a warning and drop the notification. The signal is
 //! advisory (the next commit will fire another); a wedged consumer
 //! must not park the writer indefinitely. See `phase-3-plan.md` H5.

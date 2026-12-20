@@ -12,7 +12,7 @@ use store::inline_image_store::InlineImageStoreReadState;
 /// Dependencies needed by the action service.
 ///
 /// Constructed once at app startup from pre-initialized stores.
-/// All fields are cheaply cloneable (`Arc<Mutex<…>>` internally).
+/// All fields are cheaply cloneable (`Arc<Mutex<...>>` internally).
 /// The service constructs `ProviderCtx` from these fields per-call -
 /// callers never see `ProviderCtx`.
 ///

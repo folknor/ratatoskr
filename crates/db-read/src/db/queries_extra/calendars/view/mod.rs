@@ -81,7 +81,7 @@ pub fn load_view_event_rows_sync(
                ON c.account_id = e.account_id AND c.id = e.calendar_id
              WHERE ((c.is_visible = 1 AND c.unlisted_since IS NULL) OR e.calendar_id IS NULL)
                AND (
-                 e.recurrence_rule IS NOT NULL
+                 e.recurrence_rule IS NOT NULL OR e.recurrence_id IS NOT NULL
                  OR (e.start_time < ?1 AND e.end_time > ?2)
                )
              ORDER BY e.start_time ASC",
@@ -142,18 +142,19 @@ pub fn expand_view_events(
     window_start: i64,
     window_end: i64,
 ) -> Vec<CalendarViewEvent> {
-    // Build a (account_id, uid) -> set of override canonical strings index
+    // Index override slots by account, calendar and UID
     // before expansion. The master row carries `recurrence_id_canonical =
     // None` and the RRULE; each override row carries its own
     // `recurrence_id_canonical = Some(...)`. While walking the master we
     // canonicalise each candidate timestamp with the same shape and skip
     // it when it lands in this set.
-    let mut overrides_by_series: HashMap<(String, String), HashSet<String>> = HashMap::new();
+    let mut overrides_by_series: HashMap<(String, Option<String>, String), HashSet<String>> =
+        HashMap::new();
     for ev in &rows {
         if let (Some(uid), Some(canonical)) = (ev.uid.as_ref(), ev.recurrence_id_canonical.as_ref())
         {
             overrides_by_series
-                .entry((ev.account_id.clone(), uid.clone()))
+                .entry((ev.account_id.clone(), ev.calendar_id.clone(), uid.clone()))
                 .or_default()
                 .insert(canonical.clone());
         }
@@ -165,7 +166,13 @@ pub fn expand_view_events(
             let overrides = ev
                 .uid
                 .as_ref()
-                .and_then(|uid| overrides_by_series.get(&(ev.account_id.clone(), uid.clone())))
+                .and_then(|uid| {
+                    overrides_by_series.get(&(
+                        ev.account_id.clone(),
+                        ev.calendar_id.clone(),
+                        uid.clone(),
+                    ))
+                })
                 .cloned()
                 .unwrap_or_default();
             for inst in expand_recurrence_with_overrides(&ev, rrule, &overrides) {
@@ -176,7 +183,9 @@ pub fn expand_view_events(
                     expanded.push(inst);
                 }
             }
-        } else {
+        } else if ev.recurrence_id_canonical.is_none()
+            || (ev.start_time < window_end && ev.end_time > window_start)
+        {
             expanded.push(ev);
         }
     }

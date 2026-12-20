@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -22,7 +23,7 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
 
         let card = column![
             widgets::theme_preview(&entry.palette, selected, crate::Message::Noop)
-                .map(move |_| SettingsMessage::ThemeSelected(i)),
+                ._map(move |_| SettingsMessage::ThemeSelected(i)),
             container(text(entry.name).size(TEXT_SM).style(if selected {
                 text::base
             } else {
@@ -34,11 +35,11 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
         .spacing(SPACE_XXS)
         .align_x(Alignment::Center);
 
-        current_row = current_row.push(container(card).width(Length::FillPortion(1)));
+        current_row = current_row.push(container(card).width(Length::FillPortion(1))._boxed());
         col_count += 1;
 
         if col_count == 3 {
-            grid = grid.push(current_row);
+            grid = grid.push(current_row._boxed());
             current_row = row![].spacing(SPACE_XS);
             col_count = 0;
         }
@@ -46,11 +47,14 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
 
     if col_count > 0 {
         while col_count < 3 {
-            current_row = current_row
-                .push(container(Space::new().width(0).height(0)).width(Length::FillPortion(1)));
+            current_row = current_row.push(
+                container(Space::new().width(0).height(0))
+                    .width(Length::FillPortion(1))
+                    ._boxed(),
+            );
             col_count += 1;
         }
-        grid = grid.push(current_row);
+        grid = grid.push(current_row._boxed());
     }
 
     col = col.push(section(
@@ -91,22 +95,25 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
         ]
         .spacing(SPACE_XXS);
 
-        current_row = current_row.push(container(pair).width(Length::FillPortion(1)));
+        current_row = current_row.push(container(pair).width(Length::FillPortion(1))._boxed());
         col_count += 1;
 
         if col_count == 2 {
-            grid = grid.push(current_row);
+            grid = grid.push(current_row._boxed());
             current_row = row![].spacing(SPACE_XS);
             col_count = 0;
         }
     }
     if col_count > 0 {
         while col_count < 2 {
-            current_row = current_row
-                .push(container(Space::new().width(0).height(0)).width(Length::FillPortion(1)));
+            current_row = current_row.push(
+                container(Space::new().width(0).height(0))
+                    .width(Length::FillPortion(1))
+                    ._boxed(),
+            );
             col_count += 1;
         }
-        grid = grid.push(current_row);
+        grid = grid.push(current_row._boxed());
     }
 
     col = col.push(section(
@@ -136,21 +143,24 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
                 .width(btn_width),
         ]
         .spacing(SPACE_XXS);
-        current_row2 = current_row2.push(container(pair).width(Length::FillPortion(1)));
+        current_row2 = current_row2.push(container(pair).width(Length::FillPortion(1))._boxed());
         col_count2 += 1;
         if col_count2 == 2 {
-            grid2 = grid2.push(current_row2);
+            grid2 = grid2.push(current_row2._boxed());
             current_row2 = row![].spacing(SPACE_XS);
             col_count2 = 0;
         }
     }
     if col_count2 > 0 {
         while col_count2 < 2 {
-            current_row2 = current_row2
-                .push(container(Space::new().width(0).height(0)).width(Length::FillPortion(1)));
+            current_row2 = current_row2.push(
+                container(Space::new().width(0).height(0))
+                    .width(Length::FillPortion(1))
+                    ._boxed(),
+            );
             col_count2 += 1;
         }
-        grid2 = grid2.push(current_row2);
+        grid2 = grid2.push(current_row2._boxed());
     }
 
     let content_bg_box = container(
@@ -166,7 +176,7 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
     .width(Length::Fill)
     .style(theme::ContainerClass::Content.style());
 
-    col = col.push(content_bg_box);
+    col = col.push(content_bg_box._boxed());
 
     let mut grid3 = column![].spacing(SPACE_XS);
     let mut current_row3 = row![].spacing(SPACE_XS);
@@ -186,21 +196,24 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
                 .width(btn_width),
         ]
         .spacing(SPACE_XXS);
-        current_row3 = current_row3.push(container(pair).width(Length::FillPortion(1)));
+        current_row3 = current_row3.push(container(pair).width(Length::FillPortion(1))._boxed());
         col_count3 += 1;
         if col_count3 == 2 {
-            grid3 = grid3.push(current_row3);
+            grid3 = grid3.push(current_row3._boxed());
             current_row3 = row![].spacing(SPACE_XS);
             col_count3 = 0;
         }
     }
     if col_count3 > 0 {
         while col_count3 < 2 {
-            current_row3 = current_row3
-                .push(container(Space::new().width(0).height(0)).width(Length::FillPortion(1)));
+            current_row3 = current_row3.push(
+                container(Space::new().width(0).height(0))
+                    .width(Length::FillPortion(1))
+                    ._boxed(),
+            );
             col_count3 += 1;
         }
-        grid3 = grid3.push(current_row3);
+        grid3 = grid3.push(current_row3._boxed());
     }
 
     let sidebar_bg_box = container(
@@ -216,7 +229,7 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
     .width(Length::Fill)
     .style(theme::ContainerClass::Sidebar.style());
 
-    col = col.push(sidebar_bg_box);
+    col = col.push(sidebar_bg_box._boxed());
 
     let btn_width = Length::Fixed(120.0);
     let semantic_grid = column![
@@ -284,5 +297,5 @@ pub(super) fn theme_tab(state: &Settings) -> Element<'_, SettingsMessage> {
         )],
     ));
 
-    col.into()
+    col._boxed()
 }

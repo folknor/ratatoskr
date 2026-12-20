@@ -1,4 +1,5 @@
 use iced::Element;
+use iced::advanced::Widget as _;
 use iced::widget::{column, mouse_area};
 
 use crate::ui::layout::*;
@@ -52,8 +53,11 @@ pub(super) fn nav_items(sidebar: &Sidebar) -> Element<'_, SidebarMessage> {
             SidebarMessage::Select(sel),
         );
         let query_prefix = build_search_here_folder_prefix(&f.name, sidebar);
-        col =
-            col.push(mouse_area(nav_btn).on_right_press(SidebarMessage::SearchHere(query_prefix)));
+        col = col.push(
+            mouse_area(nav_btn)
+                .on_right_press(SidebarMessage::SearchHere(query_prefix))
+                ._boxed(),
+        );
 
         if f.id == "INBOX"
             && let Some(rows) = account_folder_rows.take()
@@ -63,7 +67,7 @@ pub(super) fn nav_items(sidebar: &Sidebar) -> Element<'_, SidebarMessage> {
             }
         }
     }
-    col.into()
+    col._boxed()
 }
 
 pub(super) fn sidebar_nav_selection_is_active(

@@ -46,17 +46,29 @@ struct EventMeta {
     account_id: String,
     remote_event_id: Option<String>,
     calendar_id: Option<String>,
+    recurrence_rule: Option<String>,
+    start_time: i64,
+    end_time: i64,
+    is_all_day: bool,
+    timezone: Option<String>,
 }
 
 fn lookup_event_meta(conn: &WriteConn<'_>, event_id: &str) -> Result<EventMeta, ActionError> {
     conn.query_row(
-        "SELECT account_id, remote_event_id, calendar_id FROM calendar_events WHERE id = ?1",
+        "SELECT account_id, remote_event_id, calendar_id, recurrence_rule,
+                start_time, end_time, is_all_day, timezone
+         FROM calendar_events WHERE id = ?1",
         rusqlite::params![event_id],
         |row| {
             Ok(EventMeta {
                 account_id: row.get(0)?,
                 remote_event_id: row.get(1)?,
                 calendar_id: row.get(2)?,
+                recurrence_rule: row.get(3)?,
+                start_time: row.get(4)?,
+                end_time: row.get(5)?,
+                is_all_day: row.get(6)?,
+                timezone: row.get(7)?,
             })
         },
     )
@@ -261,11 +273,43 @@ pub async fn update_calendar_event(
     }
     let id =
         idmap::event_id_for_writeback(provider, remote_event_id, None, Some(&calendar_remote_id)).0;
-    let out = match account
-        .event_update(id, idmap::input_to_event_patch(&input))
-        .await
-    {
-        Ok(()) => {
+    let mut patch = match idmap::input_to_event_patch(&input, meta.recurrence_rule.as_deref()) {
+        Ok(patch) => patch,
+        Err(message) => {
+            let out = ActionOutcome::Failed {
+                error: ActionError::remote_with_kind(
+                    action_types::RemoteFailureKind::Permanent,
+                    message,
+                ),
+            };
+            mlog.emit(&out);
+            return out;
+        }
+    };
+    // A rule-only edit must not restate the series anchor. In particular,
+    // CalDAV checks for a start edit before allowing stored exceptions to stay.
+    if input.is_all_day == meta.is_all_day {
+        patch.is_all_day = None;
+        if input.timezone == meta.timezone {
+            if input.start_time == meta.start_time {
+                patch.start = None;
+            }
+            if input.end_time == meta.end_time {
+                patch.end = None;
+            }
+        }
+    }
+    let out = match account.event_update(id, patch).await {
+        Ok(updated) => {
+            let (updated_id, warnings) = updated.into_parts();
+            for warning in warnings {
+                log::warn!("calendar event update advisory: {:?}", warning.kind);
+            }
+            // An update without a returned identity was still committed.
+            // Keep the last known handle for the next sync to reconcile.
+            let new_remote_id = updated_id
+                .map(|id| idmap::strip_event_id(provider, &id))
+                .filter(|id| id != remote_event_id);
             let db = ctx.write_db.clone();
             let eid = event_id.to_string();
             let account_id = meta.account_id;
@@ -273,9 +317,29 @@ pub async fn update_calendar_event(
             match db
                 .with_write_mapped(
                     move |conn| {
+                        let tx = conn
+                            .transaction()
+                            .map_err(|error| ActionError::db(error.to_string()))?;
                         let p = params(account_id, calendar_id, input);
+                        // The existing write helpers take the connection that owns this transaction.
                         update_calendar_event_fields_and_etag(conn, &eid, &p, None)
-                            .map_err(ActionError::db)
+                            .map_err(ActionError::db)?;
+                        if let Some(remote_id) = new_remote_id {
+                            if provider == ProtocolKind::CalDav {
+                                // CalDAV cache keys are based on the UID and occurrence,
+                                // independent of resource relocation.
+                                tx.execute(
+                                    "UPDATE calendar_events SET remote_event_id = ?1 WHERE id = ?2",
+                                    rusqlite::params![remote_id, eid],
+                                )
+                                .map_err(|error| ActionError::db(error.to_string()))?;
+                            } else {
+                                set_calendar_event_remote_id_and_etag(conn, &eid, &remote_id, None)
+                                    .map_err(ActionError::db)?;
+                            }
+                        }
+                        tx.commit()
+                            .map_err(|error| ActionError::db(error.to_string()))
                     },
                     ActionError::db,
                 )

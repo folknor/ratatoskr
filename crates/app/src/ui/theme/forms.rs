@@ -37,35 +37,43 @@ impl TextClass {
 fn style_text_accent(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(theme.palette().primary.base.color),
+        selection: None,
     }
 }
 
 fn style_text_tertiary(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(theme.palette().background.strongest.text.scale_alpha(0.5)),
+        selection: None,
     }
 }
 
 fn style_text_muted(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(theme.palette().background.base.text.scale_alpha(0.6)),
+        selection: None,
     }
 }
 
 fn style_text_on_primary(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(theme.palette().primary.base.text),
+        selection: None,
     }
 }
 
 fn style_text_warning(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(theme.palette().warning.base.color),
+        selection: None,
     }
 }
 
 fn style_text_default(_theme: &Theme) -> text::Style {
-    text::Style { color: None }
+    text::Style {
+        color: None,
+        selection: None,
+    }
 }
 
 /// Custom horizontal/vertical rule styles.

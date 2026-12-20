@@ -26,6 +26,7 @@ fn add_days(date: NaiveDate, days: i64) -> NaiveDate {
 fn civil_date(year: i32, month: u32, day: i8) -> Option<NaiveDate> {
     NaiveDate::new(i16::try_from(year).ok()?, i8::try_from(month).ok()?, day).ok()
 }
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Color, Element, Length, Padding, Theme};
 
@@ -215,13 +216,13 @@ pub fn month_view<'a, M: 'a + Clone>(
             let cell = day_cell(day, max_events, &on_date_click, &on_event_click);
             week_row = week_row.push(cell);
         }
-        grid = grid.push(week_row.height(Length::Fill));
+        grid = grid.push(week_row.height(Length::Fill)._boxed());
     }
 
     container(grid)
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 /// Width of the ISO week number column.
@@ -253,9 +254,9 @@ fn day_of_week_header_with_week_num<'a, M: 'a>(week_start: Weekday) -> Element<'
         .height(CALENDAR_HEADER_HEIGHT)
         .padding(Padding::from([0.0, SPACE_XXS]))
         .align_y(Alignment::Center);
-        header_row = header_row.push(cell);
+        header_row = header_row.push(cell._boxed());
     }
-    header_row.into()
+    header_row._boxed()
 }
 
 /// A single day cell in the month grid.
@@ -318,7 +319,8 @@ fn day_cell<'a, M: 'a + Clone>(
             )
             .on_press(on_date_click(day.date))
             .padding(Padding::from([0.0, SPACE_XXS]))
-            .style(theme::ButtonClass::Ghost.style()),
+            .style(theme::ButtonClass::Ghost.style())
+            ._boxed(),
         );
     }
 
@@ -327,7 +329,7 @@ fn day_cell<'a, M: 'a + Clone>(
         .height(Length::Fill)
         .padding(SPACE_XXXS)
         .style(cell_style.style())
-        .into()
+        ._boxed()
 }
 
 // ── Event entry ─────────────────────────────────────────
@@ -364,7 +366,7 @@ fn event_entry<'a, M: 'a + Clone>(event: &'a MonthEvent, on_click: M) -> Element
     .padding(0)
     .style(theme::ButtonClass::BareTransparent.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Mini-month calendar ─────────────────────────────────
@@ -431,13 +433,14 @@ pub fn mini_month<'a, M: 'a + Clone>(
             .width(Length::Fill)
             .height(MINI_MONTH_CELL_SIZE)
             .align_x(Alignment::Center)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
     }
 
     // Date grid.
     let Some(first_of_month) = civil_date(year, month, 1) else {
-        return container(column![header, dow_row]).into();
+        return container(column![header, dow_row])._boxed();
     };
     let grid_start = rewind_to_weekday(first_of_month, week_start);
     let last = last_day_of_month(year, month);
@@ -480,6 +483,7 @@ pub fn mini_month<'a, M: 'a + Clone>(
             } else {
                 |_| text::Style {
                     color: Some(Color::TRANSPARENT),
+                    selection: None,
                 }
             };
             let dot =
@@ -487,7 +491,7 @@ pub fn mini_month<'a, M: 'a + Clone>(
             let cell_content: Element<'_, M> = column![label, dot]
                 .spacing(0)
                 .align_x(Alignment::Center)
-                .into();
+                ._boxed();
 
             let cell_container = if is_selected {
                 container(cell_content)
@@ -509,12 +513,12 @@ pub fn mini_month<'a, M: 'a + Clone>(
                 .padding(0)
                 .style(theme::ButtonClass::Ghost.style());
 
-            week_row = week_row.push(cell_btn);
+            week_row = week_row.push(cell_btn._boxed());
         }
-        grid = grid.push(week_row);
+        grid = grid.push(week_row._boxed());
     }
 
-    column![header, dow_row, grid].spacing(SPACE_XXS).into()
+    column![header, dow_row, grid].spacing(SPACE_XXS)._boxed()
 }
 
 // ── Helpers ─────────────────────────────────────────────

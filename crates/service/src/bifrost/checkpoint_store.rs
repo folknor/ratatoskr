@@ -1,14 +1,21 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use bifrost_sync::cursor::{
+    AttachmentFence, ChangeLaneRead, ChangeRowIdentity, ChangeRowMetadata, LaneGeneration,
+    LaneRead, LineageBegin, LineageId, PurgeLane, RetireExpect, RetirementOp, RowTag,
+    ScopeGenerations, ScopeLineage,
+    store::{backfill_checkpoint_compacts, backfill_checkpoint_is_later},
+};
 use bifrost_sync::{
     CheckpointStore, CheckpointTransition, DebtLedger, Error, decode_envelope, decode_ledger,
     encode_envelope, encode_ledger,
 };
+use bifrost_types::IdentityGeneration;
 use bifrost_types::{
     AccountId, BackfillCheckpoint, ChangeCursor, Checkpoint, CursorScope, ObjectType,
 };
-use db::db::{ReadDbState, WriterPool, params};
+use db::db::{OptionalExtension, ReadDbState, WriteTxn, WriterPool, params};
 
 pub(crate) const BACKFILL_COMPLETION_PARTITION: &[u8] = b"complete";
 
@@ -25,150 +32,338 @@ impl SqliteCheckpointStore {
 }
 
 impl CheckpointStore for SqliteCheckpointStore {
-    fn apply_transition<'a>(
+    fn claim_attachment<'a>(
         &'a self,
         account: &'a AccountId,
-        transition: CheckpointTransition,
-    ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        Box::pin(async move {
-            let CheckpointTransition { checkpoint, ledger } = transition;
-            let (kind, scope_key, partition_key, items_done, checkpoint_blob) = match checkpoint {
-                Checkpoint::Change(cursor) => {
-                    let scope_key = scope_to_key(&cursor.scope)?;
-                    let blob = encode_envelope(&Checkpoint::Change(cursor));
-                    ("change", scope_key, Vec::new(), 0, blob)
-                }
-                Checkpoint::Backfill(checkpoint) => {
-                    let scope_key = scope_to_key(&checkpoint.scope)?;
-                    let partition_key = checkpoint.partition.0.clone();
-                    let items_done =
-                        i64::try_from(checkpoint.progress.items_done).map_err(|_| {
-                            Error::CheckpointStore(format!(
-                                "backfill items_done {} exceeds sqlite integer range",
-                                checkpoint.progress.items_done
-                            ))
-                        })?;
-                    let blob = encode_envelope(&Checkpoint::Backfill(checkpoint));
-                    ("backfill", scope_key, partition_key, items_done, blob)
-                }
-                _ => {
-                    return Err(Error::CheckpointStore(
-                        "unknown checkpoint variant in transition".to_string(),
-                    ));
-                }
-            };
-            // One transaction for both halves: apply_transition is bifrost's
-            // atomic-write contract, and committing the checkpoint without the
-            // ledger would record progress whose accepted debt a crash then
-            // forgets - the exact degradation the durable ledger removes.
-            let ledger_blob = encode_ledger(&ledger);
-            let account_id = account.0.clone();
-            self.writer
-                .with_write_mapped(
-                    move |conn| {
-                        let tx = conn
-                            .transaction()
-                            .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.execute(
-                            "INSERT OR REPLACE INTO sync_cursors (
-                                account_id, kind, scope_key, partition_key, items_done,
-                                checkpoint_blob, updated_at
-                             ) VALUES (
-                                ?1, ?2, ?3, ?4, ?5, ?6, strftime('%s', 'now')
-                             )",
-                            params![
-                                account_id,
-                                kind,
-                                scope_key,
-                                partition_key,
-                                items_done,
-                                checkpoint_blob
-                            ],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.execute(
-                            "INSERT OR REPLACE INTO sync_ledgers (
-                                account_id, ledger_blob, updated_at
-                             ) VALUES (?1, ?2, strftime('%s', 'now'))",
-                            params![account_id, ledger_blob],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.commit()
-                            .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        Ok(())
-                    },
-                    Error::CheckpointStore,
-                )
-                .await
+    ) -> Pin<Box<dyn Future<Output = Result<AttachmentFence, Error>> + Send + 'a>> {
+        self.transact(account, |tx, account| {
+            let (epoch, reset) = account_authority(tx, account)?;
+            let epoch = next(epoch)?;
+            tx.execute(
+                "INSERT INTO sync_account_authority VALUES (?1, ?2, ?3)
+                 ON CONFLICT(account_id) DO UPDATE SET epoch = excluded.epoch",
+                params![account, epoch.to_be_bytes(), reset.to_be_bytes()],
+            )
+            .map_err(store_error)?;
+            Ok(AttachmentFence::new(epoch))
         })
     }
 
-    /// Durable side of the engine's account-wide schema reset. Drops EVERY
-    /// `sync_cursors` row of the account - change cursors and backfill rows of
-    /// every scope, the `BACKFILL_COMPLETION_PARTITION` markers included - and
-    /// writes the ledger, in one transaction. Addressed by the `account_id`
-    /// column alone, so rows of scopes the engine no longer tracks go too:
-    /// a surviving completion marker would skip the inventory walk that
-    /// re-mints ids under the new schema. Other accounts are untouched.
     fn clear_account_checkpoints<'a>(
         &'a self,
         account: &'a AccountId,
+        fence: AttachmentFence,
         ledger: DebtLedger,
     ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        let account_id = account.0.clone();
-        Box::pin(async move {
-            let ledger_blob = encode_ledger(&ledger);
-            self.writer
-                .with_write_mapped(
-                    move |conn| {
-                        let tx = conn
-                            .transaction()
-                            .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.execute(
-                            "DELETE FROM sync_cursors WHERE account_id = ?1",
-                            params![account_id],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.execute(
-                            "INSERT OR REPLACE INTO sync_ledgers (
-                                account_id, ledger_blob, updated_at
-                             ) VALUES (?1, ?2, strftime('%s', 'now'))",
-                            params![account_id, ledger_blob],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        tx.commit()
-                            .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        Ok(())
-                    },
-                    Error::CheckpointStore,
-                )
-                .await
+        self.mutate(account, fence, move |tx, account, reset| {
+            tx.execute(
+                "INSERT INTO sync_account_authority VALUES (?1, ?2, ?3)
+                 ON CONFLICT(account_id) DO UPDATE SET reset_generation = excluded.reset_generation",
+                params![account, fence.epoch().to_be_bytes(), next(reset)?.to_be_bytes()],
+            ).map_err(store_error)?;
+            tx.execute("DELETE FROM sync_cursors WHERE account_id = ?1", [account]).map_err(store_error)?;
+            tx.execute("DELETE FROM sync_scope_lineages WHERE account_id = ?1", [account]).map_err(store_error)?;
+            tx.execute(
+                "UPDATE sync_lane_authority SET generation = zeroblob(8) WHERE account_id = ?1",
+                [account],
+            ).map_err(store_error)?;
+            write_ledger(tx, account, &ledger)
         })
     }
 
     fn put_ledger<'a>(
         &'a self,
         account: &'a AccountId,
+        fence: AttachmentFence,
         ledger: DebtLedger,
     ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        let account_id = account.0.clone();
-        Box::pin(async move {
-            let ledger_blob = encode_ledger(&ledger);
-            self.writer
-                .with_write_mapped(
-                    move |conn| {
-                        conn.execute(
-                            "INSERT OR REPLACE INTO sync_ledgers (
-                                account_id, ledger_blob, updated_at
-                             ) VALUES (?1, ?2, strftime('%s', 'now'))",
-                            params![account_id, ledger_blob],
+        self.mutate(account, fence, move |tx, account, _| {
+            write_ledger(tx, account, &ledger)
+        })
+    }
+
+    fn apply_transition<'a>(
+        &'a self,
+        account: &'a AccountId,
+        fence: AttachmentFence,
+        transition: CheckpointTransition,
+    ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
+        self.mutate(account, fence, move |tx, account, reset| {
+            let CheckpointTransition {
+                checkpoint,
+                ledger,
+                expected_generation,
+                row_tag,
+            } = transition;
+            let (scope, kind, partition, count, tag) = match &checkpoint {
+                Checkpoint::Change(cursor) => {
+                    (&cursor.scope, "change", &[][..], 0, row_tag.map(tag_bytes))
+                }
+                Checkpoint::Backfill(row) => (
+                    &row.scope,
+                    "backfill",
+                    row.partition.0.as_slice(),
+                    i64::try_from(row.progress.items_done).map_err(store_error)?,
+                    None,
+                ),
+                _ => return Err(store_error("unknown checkpoint variant")),
+            };
+            let scope = scope_to_key(scope)?;
+            compare(
+                expected_generation,
+                generation(tx, account, &scope, kind, reset)?,
+            )?;
+            if let Checkpoint::Backfill(candidate) = &checkpoint
+                && backfill_checkpoint_compacts(candidate, candidate)
+            {
+                for (partition, stored) in backfill_rows(tx, account, &scope)? {
+                    if backfill_checkpoint_compacts(candidate, &stored) {
+                        tx.execute(
+                            "DELETE FROM sync_cursors WHERE account_id = ?1 AND scope_key = ?2
+                             AND kind = 'backfill' AND partition_key = ?3",
+                            params![account, scope, partition],
                         )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        Ok(())
-                    },
-                    Error::CheckpointStore,
-                )
-                .await
+                        .map_err(store_error)?;
+                    }
+                }
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO sync_cursors
+                 (account_id, kind, scope_key, partition_key, items_done, checkpoint_blob, row_tag)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![
+                    account,
+                    kind,
+                    scope,
+                    partition,
+                    count,
+                    encode_envelope(&checkpoint),
+                    tag
+                ],
+            )
+            .map_err(store_error)?;
+            write_ledger(tx, account, &ledger)
+        })
+    }
+
+    fn invalidate_scope<'a>(
+        &'a self,
+        account: &'a AccountId,
+        fence: AttachmentFence,
+        op: RetirementOp,
+        scopes: &'a [CursorScope],
+        lanes: &'a [PurgeLane],
+    ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
+        let scopes = scopes
+            .iter()
+            .map(scope_to_key)
+            .collect::<Result<Vec<_>, _>>();
+        let lanes = lanes.to_vec();
+        self.mutate(account, fence, move |tx, account, reset| {
+            let op = identity_bytes(op.epoch(), op.sequence());
+            for scope in scopes? {
+                for &lane in &lanes {
+                    let kind = lane_key(lane)?;
+                    let applied: Option<[u8; 16]> = tx
+                        .query_row(
+                            "SELECT retirement_op FROM sync_lane_authority
+                         WHERE account_id = ?1 AND scope_key = ?2 AND kind = ?3",
+                            params![account, scope, kind],
+                            |row| row.get(0),
+                        )
+                        .optional()
+                        .map_err(store_error)?
+                        .flatten();
+                    if applied.is_none_or(|prior| prior < op) {
+                        advance_lane(tx, account, &scope, kind, reset, true)?;
+                        tx.execute(
+                            "UPDATE sync_lane_authority SET retirement_op = ?4
+                             WHERE account_id = ?1 AND scope_key = ?2 AND kind = ?3",
+                            params![account, scope, kind, op],
+                        )
+                        .map_err(store_error)?;
+                    }
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn read_change_lane<'a>(
+        &'a self,
+        account: &'a AccountId,
+        scope: &'a CursorScope,
+    ) -> Pin<Box<dyn Future<Output = Result<ChangeLaneRead, Error>> + Send + 'a>> {
+        let scope = scope_to_key(scope);
+        self.transact(account, move |tx, account| {
+            let scope = scope?;
+            let (_, reset) = account_authority(tx, account)?;
+            let metadata = change_metadata(tx, account, &scope, reset)?;
+            Ok(ChangeLaneRead {
+                generation: metadata.generation,
+                backfill_generation: generation(tx, account, &scope, "backfill", reset)?,
+                checkpoint: change_cursor(tx, account, &scope)?,
+                row_tag: metadata.tag,
+            })
+        })
+    }
+
+    fn get_change_cursor<'a>(
+        &'a self,
+        account: &'a AccountId,
+        scope: &'a CursorScope,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ChangeCursor>, Error>> + Send + 'a>> {
+        Box::pin(async move { Ok(self.read_change_lane(account, scope).await?.checkpoint) })
+    }
+
+    fn read_backfill_lane<'a>(
+        &'a self,
+        account: &'a AccountId,
+        scope: &'a CursorScope,
+    ) -> Pin<Box<dyn Future<Output = Result<LaneRead<BackfillCheckpoint>, Error>> + Send + 'a>>
+    {
+        let scope = scope_to_key(scope);
+        self.transact(account, move |tx, account| {
+            let scope = scope?;
+            let (_, reset) = account_authority(tx, account)?;
+            let mut checkpoint = None;
+            for (_, candidate) in backfill_rows(tx, account, &scope)? {
+                if checkpoint
+                    .as_ref()
+                    .is_none_or(|stored| backfill_checkpoint_is_later(&candidate, stored))
+                {
+                    checkpoint = Some(candidate);
+                }
+            }
+            Ok(LaneRead {
+                generation: generation(tx, account, &scope, "backfill", reset)?,
+                checkpoint,
+            })
+        })
+    }
+
+    fn read_change_metadata<'a>(
+        &'a self,
+        account: &'a AccountId,
+        scope: &'a CursorScope,
+    ) -> Pin<Box<dyn Future<Output = Result<ChangeRowMetadata, Error>> + Send + 'a>> {
+        let scope = scope_to_key(scope);
+        self.transact(account, move |tx, account| {
+            let (_, reset) = account_authority(tx, account)?;
+            change_metadata(tx, account, &scope?, reset)
+        })
+    }
+
+    fn retire_lane<'a>(
+        &'a self,
+        account: &'a AccountId,
+        fence: AttachmentFence,
+        scope: &'a CursorScope,
+        lane: PurgeLane,
+        expect: RetireExpect,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, Error>> + Send + 'a>> {
+        let scope = scope_to_key(scope);
+        self.mutate(account, fence, move |tx, account, reset| {
+            let scope = scope?;
+            let kind = lane_key(lane)?;
+            let matches = match expect {
+                RetireExpect::Current => true,
+                RetireExpect::Generation(expected) => {
+                    generation(tx, account, &scope, kind, reset)? == expected
+                }
+                RetireExpect::Row(tag) => {
+                    lane == PurgeLane::Change
+                        && change_metadata(tx, account, &scope, reset)?.tag == Some(tag)
+                }
+                _ => return Err(store_error("unknown retirement expectation")),
+            };
+            if matches {
+                advance_lane(tx, account, &scope, kind, reset, true)?;
+            }
+            Ok(matches)
+        })
+    }
+
+    fn get_scope_lineage<'a>(
+        &'a self,
+        account: &'a AccountId,
+        scope: &'a CursorScope,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<ScopeLineage>, Error>> + Send + 'a>> {
+        let scope = scope_to_key(scope);
+        self.transact(account, move |tx, account| {
+            tx.query_row(
+                "SELECT lineage_id, identity_generation FROM sync_scope_lineages
+                 WHERE account_id = ?1 AND scope_key = ?2",
+                params![account, scope?],
+                |row| {
+                    Ok(ScopeLineage {
+                        id: LineageId(row.get(0)?),
+                        generation: IdentityGeneration(row.get(1)?),
+                    })
+                },
+            )
+            .optional()
+            .map_err(store_error)
+        })
+    }
+
+    fn begin_scope_lineage<'a>(
+        &'a self,
+        account: &'a AccountId,
+        fence: AttachmentFence,
+        begin: LineageBegin,
+        ledger: DebtLedger,
+    ) -> Pin<Box<dyn Future<Output = Result<ScopeGenerations, Error>> + Send + 'a>> {
+        self.mutate(account, fence, move |tx, account, reset| {
+            let scope = scope_to_key(&begin.scope)?;
+            if let Some(expected) = begin.expected_generations {
+                compare(
+                    Some(expected.change),
+                    generation(tx, account, &scope, "change", reset)?,
+                )?;
+                compare(
+                    Some(expected.backfill),
+                    generation(tx, account, &scope, "backfill", reset)?,
+                )?;
+            }
+            if !begin.delete_change_cursor
+                && let Some(expected) = begin.expected_change_row
+            {
+                let metadata = change_metadata(tx, account, &scope, reset)?;
+                let matches = match expected {
+                    ChangeRowIdentity::Absent => !metadata.present,
+                    ChangeRowIdentity::Tagged(tag) => metadata.tag == Some(tag),
+                    ChangeRowIdentity::Legacy(cursor) => {
+                        metadata.tag.is_none()
+                            && change_cursor(tx, account, &scope)? == Some(cursor)
+                    }
+                    _ => false,
+                };
+                if !matches {
+                    return Err(Error::Superseded);
+                }
+            }
+            let change = advance_lane(
+                tx,
+                account,
+                &scope,
+                "change",
+                reset,
+                begin.delete_change_cursor,
+            )?;
+            let backfill = advance_lane(tx, account, &scope, "backfill", reset, true)?;
+            tx.execute(
+                "INSERT OR REPLACE INTO sync_scope_lineages VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    account,
+                    scope,
+                    begin.lineage.id.0,
+                    begin.lineage.generation.0
+                ],
+            )
+            .map_err(store_error)?;
+            write_ledger(tx, account, &ledger)?;
+            Ok(ScopeGenerations { change, backfill })
         })
     }
 
@@ -207,178 +402,230 @@ impl CheckpointStore for SqliteCheckpointStore {
             }
         })
     }
+}
 
-    fn get_change_cursor<'a>(
-        &'a self,
-        account: &'a AccountId,
-        scope: &'a CursorScope,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<ChangeCursor>, Error>> + Send + 'a>> {
-        Box::pin(async move {
-            let scope_key = scope_to_key(scope)?;
-            let blob =
-                select_change_blob(self.reader.clone(), account.0.clone(), scope_key).await?;
-            let Some(blob) = blob else {
-                return Ok(None);
-            };
-            match decode_envelope(&blob)? {
-                Checkpoint::Change(cursor) => Ok(Some(cursor)),
-                Checkpoint::Backfill(_) => Err(Error::CheckpointStore(
-                    "sync_cursors change row decoded as backfill checkpoint".to_string(),
-                )),
-                _ => Err(Error::CheckpointStore(
-                    "sync_cursors change row decoded as unknown checkpoint".to_string(),
-                )),
+impl SqliteCheckpointStore {
+    fn transact<T: Send + 'static>(
+        &self,
+        account: &AccountId,
+        work: impl FnOnce(&WriteTxn<'_>, &str) -> Result<T, Error> + Send + 'static,
+    ) -> Pin<Box<dyn Future<Output = Result<T, Error>> + Send + '_>> {
+        let account = account.0.clone();
+        Box::pin(self.writer.with_write_mapped(
+            move |conn| {
+                let tx = conn.transaction().map_err(store_error)?;
+                let value = work(&tx, &account)?;
+                tx.commit().map_err(store_error)?;
+                Ok(value)
+            },
+            Error::CheckpointStore,
+        ))
+    }
+
+    fn mutate<T: Send + 'static>(
+        &self,
+        account: &AccountId,
+        fence: AttachmentFence,
+        work: impl FnOnce(&WriteTxn<'_>, &str, u64) -> Result<T, Error> + Send + 'static,
+    ) -> Pin<Box<dyn Future<Output = Result<T, Error>> + Send + '_>> {
+        self.transact(account, move |tx, account| {
+            let (epoch, reset) = account_authority(tx, account)?;
+            if epoch != fence.epoch() {
+                return Err(Error::AttachmentFenced(AccountId(account.to_owned())));
             }
-        })
-    }
-
-    fn get_backfill<'a>(
-        &'a self,
-        account: &'a AccountId,
-        scope: &'a CursorScope,
-    ) -> Pin<Box<dyn Future<Output = Result<Option<BackfillCheckpoint>, Error>> + Send + 'a>> {
-        Box::pin(async move {
-            let scope_key = scope_to_key(scope)?;
-            let blob =
-                select_latest_backfill_blob(self.reader.clone(), account.0.clone(), scope_key)
-                    .await?;
-            let Some(blob) = blob else {
-                return Ok(None);
-            };
-            match decode_envelope(&blob)? {
-                Checkpoint::Backfill(checkpoint) => Ok(Some(checkpoint)),
-                Checkpoint::Change(_) => Err(Error::CheckpointStore(
-                    "sync_cursors backfill row decoded as change cursor".to_string(),
-                )),
-                _ => Err(Error::CheckpointStore(
-                    "sync_cursors backfill row decoded as unknown checkpoint".to_string(),
-                )),
-            }
-        })
-    }
-
-    /// Durable side of the engine's cursor-clear (B3c § 4.5). The engine
-    /// owns the `EngineDirective::RestartScope` / `SchemaIncompatible`
-    /// dispatch and calls this to drop the poisoned change cursor so the next
-    /// establish re-runs via inventory. This store method is unit-covered
-    /// directly by `checkpoint_store_change_roundtrip` (puts then deletes then
-    /// asserts the row is absent); the live end-to-end engine wire that drives
-    /// this on a real reopen/recovery is exercised by the
-    /// `jmap-oauth-recovery.lua` sync-harness gate. Per the § 4.5 feasibility
-    /// hedge (review finding F6), seeding a sub-`MIN_MIGRATABLE` poison
-    /// envelope to drive the engine-internal dispatch from a ratatoskr service
-    /// test is not done here: `MIN_MIGRATABLE` is a bifrost-internal const not
-    /// exposed at the frozen surface, so the documented store + recovery-gate
-    /// coverage stands in for the bespoke `restart_scope_clears_durable_cursor`
-    /// test.
-    fn delete_change_cursor<'a>(
-        &'a self,
-        account: &'a AccountId,
-        scope: &'a CursorScope,
-    ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        Box::pin(async move {
-            let scope_key = scope_to_key(scope)?;
-            let account_id = account.0.clone();
-            self.writer
-                .with_write_mapped(
-                    move |conn| {
-                        conn.execute(
-                            "DELETE FROM sync_cursors
-                             WHERE account_id = ?1 AND kind = 'change' AND scope_key = ?2",
-                            params![account_id, scope_key],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        Ok(())
-                    },
-                    Error::CheckpointStore,
-                )
-                .await
-        })
-    }
-
-    /// Durable side of the engine's `SchemaIncompatible` recovery. Drops EVERY
-    /// backfill row for `(account, scope)` - the `BACKFILL_COMPLETION_PARTITION`
-    /// marker included, not just the in-progress partitions. The marker is the
-    /// row that makes the next attach skip the inventory re-walk, and the
-    /// re-walk is the only thing that re-mints ids under the new schema, so
-    /// leaving it behind would pin the consumer to the disowned ids forever.
-    ///
-    /// Scoped strictly to the one `scope_key`: other scopes on the same account
-    /// keep their backfill progress, since a schema bump on one scope says
-    /// nothing about the rest. Routine `RestartScope` recovery deliberately does
-    /// NOT reach this method - see `delete_change_cursor` for that path.
-    fn delete_backfill<'a>(
-        &'a self,
-        account: &'a AccountId,
-        scope: &'a CursorScope,
-    ) -> Pin<Box<dyn Future<Output = Result<(), Error>> + Send + 'a>> {
-        Box::pin(async move {
-            let scope_key = scope_to_key(scope)?;
-            let account_id = account.0.clone();
-            self.writer
-                .with_write_mapped(
-                    move |conn| {
-                        conn.execute(
-                            "DELETE FROM sync_cursors
-                             WHERE account_id = ?1 AND kind = 'backfill' AND scope_key = ?2",
-                            params![account_id, scope_key],
-                        )
-                        .map_err(|error| Error::CheckpointStore(error.to_string()))?;
-                        Ok(())
-                    },
-                    Error::CheckpointStore,
-                )
-                .await
+            work(tx, account, reset)
         })
     }
 }
 
-async fn select_change_blob(
-    reader: ReadDbState,
-    account_id: String,
-    scope_key: String,
-) -> Result<Option<Vec<u8>>, Error> {
-    reader
-        .with_read_mapped(
-            move |conn| match conn.query_row(
-                "SELECT checkpoint_blob FROM sync_cursors
-                     WHERE account_id = ?1 AND kind = 'change' AND scope_key = ?2",
-                params![account_id, scope_key],
-                |row| row.get::<_, Vec<u8>>(0),
-            ) {
-                Ok(blob) => Ok(Some(blob)),
-                Err(db::db::ReadError::Sql(rusqlite::Error::QueryReturnedNoRows)) => Ok(None),
-                Err(error) => Err(Error::CheckpointStore(error.to_string())),
-            },
-            Error::CheckpointStore,
-        )
-        .await
+fn store_error(error: impl std::fmt::Display) -> Error {
+    Error::CheckpointStore(error.to_string())
 }
 
-async fn select_latest_backfill_blob(
-    reader: ReadDbState,
-    account_id: String,
-    scope_key: String,
-) -> Result<Option<Vec<u8>>, Error> {
-    reader
-        .with_read_mapped(
-            move |conn| match conn.query_row(
-                "SELECT checkpoint_blob FROM sync_cursors
-                     WHERE account_id = ?1 AND kind = 'backfill' AND scope_key = ?2
-                     ORDER BY
-                         CASE WHEN partition_key = ?3 THEN 1 ELSE 0 END DESC,
-                         items_done DESC
-                     LIMIT 1",
-                params![account_id, scope_key, BACKFILL_COMPLETION_PARTITION],
-                |row| row.get::<_, Vec<u8>>(0),
-            ) {
-                Ok(blob) => Ok(Some(blob)),
-                Err(db::db::ReadError::Sql(rusqlite::Error::QueryReturnedNoRows)) => Ok(None),
-                Err(error) => Err(Error::CheckpointStore(error.to_string())),
-            },
-            Error::CheckpointStore,
+fn next(value: u64) -> Result<u64, Error> {
+    value
+        .checked_add(1)
+        .ok_or_else(|| store_error("checkpoint authority counter exhausted"))
+}
+
+fn account_authority(tx: &WriteTxn<'_>, account: &str) -> Result<(u64, u64), Error> {
+    tx.query_row(
+        "SELECT epoch, reset_generation FROM sync_account_authority WHERE account_id = ?1",
+        [account],
+        |row| {
+            Ok((
+                u64::from_be_bytes(row.get(0)?),
+                u64::from_be_bytes(row.get(1)?),
+            ))
+        },
+    )
+    .optional()
+    .map(Option::unwrap_or_default)
+    .map_err(store_error)
+}
+
+fn lane_key(lane: PurgeLane) -> Result<&'static str, Error> {
+    match lane {
+        PurgeLane::Change => Ok("change"),
+        PurgeLane::Backfill => Ok("backfill"),
+        _ => Err(store_error("unknown purge lane")),
+    }
+}
+
+fn generation(
+    tx: &WriteTxn<'_>,
+    account: &str,
+    scope: &str,
+    kind: &str,
+    reset: u64,
+) -> Result<LaneGeneration, Error> {
+    let lane = tx
+        .query_row(
+            "SELECT generation FROM sync_lane_authority
+         WHERE account_id = ?1 AND scope_key = ?2 AND kind = ?3",
+            params![account, scope, kind],
+            |row| Ok(u64::from_be_bytes(row.get(0)?)),
         )
-        .await
+        .optional()
+        .map_err(store_error)?
+        .unwrap_or_default();
+    Ok(LaneGeneration {
+        account_reset: reset,
+        lane,
+    })
+}
+
+fn compare(expected: Option<LaneGeneration>, current: LaneGeneration) -> Result<(), Error> {
+    if expected.is_some_and(|expected| expected != current) {
+        return Err(Error::Superseded);
+    }
+    Ok(())
+}
+
+fn advance_lane(
+    tx: &WriteTxn<'_>,
+    account: &str,
+    scope: &str,
+    kind: &str,
+    reset: u64,
+    delete: bool,
+) -> Result<LaneGeneration, Error> {
+    let lane = next(generation(tx, account, scope, kind, reset)?.lane)?;
+    tx.execute(
+        "INSERT INTO sync_lane_authority (account_id, scope_key, kind, generation)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(account_id, scope_key, kind) DO UPDATE SET generation = excluded.generation",
+        params![account, scope, kind, lane.to_be_bytes()],
+    )
+    .map_err(store_error)?;
+    if delete {
+        tx.execute(
+            "DELETE FROM sync_cursors WHERE account_id = ?1 AND scope_key = ?2 AND kind = ?3",
+            params![account, scope, kind],
+        )
+        .map_err(store_error)?;
+    }
+    Ok(LaneGeneration {
+        account_reset: reset,
+        lane,
+    })
+}
+
+fn identity_bytes(epoch: u64, sequence: u64) -> [u8; 16] {
+    ((u128::from(epoch) << 64) | u128::from(sequence)).to_be_bytes()
+}
+
+fn tag_bytes(tag: RowTag) -> [u8; 16] {
+    identity_bytes(tag.epoch, tag.sequence)
+}
+
+fn change_metadata(
+    tx: &WriteTxn<'_>,
+    account: &str,
+    scope: &str,
+    reset: u64,
+) -> Result<ChangeRowMetadata, Error> {
+    let row: Option<Option<[u8; 16]>> = tx
+        .query_row(
+            "SELECT row_tag FROM sync_cursors
+         WHERE account_id = ?1 AND scope_key = ?2 AND kind = 'change' AND partition_key = X''",
+            params![account, scope],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(store_error)?;
+    Ok(ChangeRowMetadata {
+        generation: generation(tx, account, scope, "change", reset)?,
+        present: row.is_some(),
+        tag: row.flatten().map(|bytes| {
+            let (epoch, sequence) = bytes.split_at(8);
+            RowTag {
+                epoch: u64::from_be_bytes(epoch.try_into().expect("eight epoch bytes")),
+                sequence: u64::from_be_bytes(sequence.try_into().expect("eight tag bytes")),
+            }
+        }),
+    })
+}
+
+fn change_cursor(
+    tx: &WriteTxn<'_>,
+    account: &str,
+    scope: &str,
+) -> Result<Option<ChangeCursor>, Error> {
+    let blob: Option<Vec<u8>> = tx
+        .query_row(
+            "SELECT checkpoint_blob FROM sync_cursors
+         WHERE account_id = ?1 AND scope_key = ?2 AND kind = 'change' AND partition_key = X''",
+            params![account, scope],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(store_error)?;
+    blob.map(|blob| match decode_envelope(&blob)? {
+        Checkpoint::Change(cursor) => Ok(cursor),
+        _ => Err(store_error(
+            "change row contains a different checkpoint kind",
+        )),
+    })
+    .transpose()
+}
+
+fn backfill_rows(
+    tx: &WriteTxn<'_>,
+    account: &str,
+    scope: &str,
+) -> Result<Vec<(Vec<u8>, BackfillCheckpoint)>, Error> {
+    let mut stmt = tx
+        .prepare(
+            "SELECT partition_key, checkpoint_blob FROM sync_cursors
+         WHERE account_id = ?1 AND scope_key = ?2 AND kind = 'backfill'",
+        )
+        .map_err(store_error)?;
+    let mut rows = stmt.query(params![account, scope]).map_err(store_error)?;
+    let mut checkpoints = Vec::new();
+    while let Some(row) = rows.next().map_err(store_error)? {
+        let blob: Vec<u8> = row.get(1).map_err(store_error)?;
+        match decode_envelope(&blob)? {
+            Checkpoint::Backfill(checkpoint) => {
+                checkpoints.push((row.get(0).map_err(store_error)?, checkpoint));
+            }
+            _ => {
+                return Err(store_error(
+                    "backfill row contains a different checkpoint kind",
+                ));
+            }
+        }
+    }
+    Ok(checkpoints)
+}
+
+fn write_ledger(tx: &WriteTxn<'_>, account: &str, ledger: &DebtLedger) -> Result<(), Error> {
+    tx.execute(
+        "INSERT OR REPLACE INTO sync_ledgers (account_id, ledger_blob) VALUES (?1, ?2)",
+        params![account, encode_ledger(ledger)],
+    )
+    .map_err(store_error)?;
+    Ok(())
 }
 
 fn scope_to_key(scope: &CursorScope) -> Result<String, Error> {
@@ -533,6 +780,94 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn retirement_history_and_attachment_authority_survive_account_clear() {
+        let (writer, reader, dir) = test_dbs("authority");
+        let account = AccountId("acct-a".into());
+        seed_account(&writer, &account.0).await;
+        let scope = CursorScope::Type(ObjectType::Email);
+        let store = SqliteCheckpointStore::new(writer, reader);
+        let old_fence = store
+            .claim_attachment(&account)
+            .await
+            .expect("checkpoint store operation");
+        let op = RetirementOp::new(old_fence, 1);
+        store
+            .invalidate_scope(
+                &account,
+                old_fence,
+                op,
+                std::slice::from_ref(&scope),
+                &[PurgeLane::Change],
+            )
+            .await
+            .expect("checkpoint store operation");
+        let old_generation = store
+            .read_change_lane(&account, &scope)
+            .await
+            .expect("checkpoint store operation")
+            .generation;
+        store
+            .clear_account_checkpoints(&account, old_fence, DebtLedger::default())
+            .await
+            .expect("checkpoint store operation");
+        let fence = store
+            .claim_attachment(&account)
+            .await
+            .expect("checkpoint store operation");
+        let cursor = change_cursor(scope.clone(), ProtocolKind::Jmap, 1, None);
+        assert!(matches!(
+            store
+                .put_change_cursor(&account, old_fence, cursor.clone())
+                .await,
+            Err(Error::AttachmentFenced(_))
+        ));
+        let mut transition = CheckpointTransition {
+            checkpoint: Checkpoint::Change(cursor.clone()),
+            expected_generation: Some(old_generation),
+            row_tag: Some(RowTag {
+                epoch: 1 << 63,
+                sequence: u64::MAX,
+            }),
+            ledger: DebtLedger::default(),
+        };
+        assert!(matches!(
+            store
+                .apply_transition(&account, fence, transition.clone())
+                .await,
+            Err(Error::Superseded)
+        ));
+        transition.expected_generation = Some(
+            store
+                .read_change_lane(&account, &scope)
+                .await
+                .expect("checkpoint store operation")
+                .generation,
+        );
+        store
+            .apply_transition(&account, fence, transition.clone())
+            .await
+            .expect("checkpoint store operation");
+        store
+            .invalidate_scope(
+                &account,
+                fence,
+                op,
+                std::slice::from_ref(&scope),
+                &[PurgeLane::Change],
+            )
+            .await
+            .expect("checkpoint store operation");
+        let retained = store
+            .read_change_lane(&account, &scope)
+            .await
+            .expect("checkpoint store operation");
+        assert_eq!(retained.checkpoint, Some(cursor));
+        assert_eq!(retained.row_tag, transition.row_tag);
+        assert_eq!(Some(retained.generation), transition.expected_generation);
+        remove_test_dir(dir);
+    }
+
+    #[tokio::test]
     async fn checkpoint_store_change_roundtrip() {
         let (writer, reader, dir) = test_dbs("change");
         seed_account(&writer, "acct-a").await;
@@ -550,7 +885,14 @@ mod tests {
 
         let first = change_cursor(scope.clone(), ProtocolKind::Jmap, 7, Some(vec![1, 2, 3]));
         store
-            .put_change_cursor(&account, first.clone())
+            .put_change_cursor(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                first.clone(),
+            )
             .await
             .expect("put first");
         assert_eq!(
@@ -563,7 +905,14 @@ mod tests {
 
         let replacement = change_cursor(scope.clone(), ProtocolKind::Graph, 11, None);
         store
-            .put_change_cursor(&account, replacement.clone())
+            .put_change_cursor(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                replacement.clone(),
+            )
             .await
             .expect("put replacement");
         assert_eq!(
@@ -576,7 +925,16 @@ mod tests {
         assert_eq!(count_rows(&writer, "change", "acct-a").await, 1);
 
         store
-            .delete_change_cursor(&account, &scope)
+            .retire_lane(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                &scope,
+                PurgeLane::Change,
+                RetireExpect::Current,
+            )
             .await
             .expect("delete cursor");
         assert_eq!(
@@ -589,7 +947,7 @@ mod tests {
 
         let missing_account = AccountId("missing".to_string());
         let err = store
-            .put_change_cursor(&missing_account, replacement)
+            .put_change_cursor(&missing_account, AttachmentFence::new(0), replacement)
             .await
             .expect_err("missing account should fail FK");
         assert!(matches!(err, Error::CheckpointStore(_)));
@@ -615,7 +973,14 @@ mod tests {
 
         let first = backfill_checkpoint(scope.clone(), b"A".to_vec(), 10, Some(vec![9]));
         store
-            .put_backfill(&account, first.clone())
+            .put_backfill(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                first.clone(),
+            )
             .await
             .expect("put first");
         assert_backfill_eq(
@@ -629,7 +994,14 @@ mod tests {
 
         let replacement = backfill_checkpoint(scope.clone(), b"A".to_vec(), 12, None);
         store
-            .put_backfill(&account, replacement.clone())
+            .put_backfill(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                replacement.clone(),
+            )
             .await
             .expect("replace same partition");
         assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 1);
@@ -645,7 +1017,14 @@ mod tests {
         let later_insert_lower_progress =
             backfill_checkpoint(scope.clone(), b"B".to_vec(), 3, Some(vec![1, 2]));
         store
-            .put_backfill(&account, later_insert_lower_progress)
+            .put_backfill(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                later_insert_lower_progress,
+            )
             .await
             .expect("put second partition");
         assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 2);
@@ -661,14 +1040,21 @@ mod tests {
         let complete_lower_progress = backfill_checkpoint(
             scope.clone(),
             BACKFILL_COMPLETION_PARTITION.to_vec(),
-            1,
+            2,
             None,
         );
         store
-            .put_backfill(&account, complete_lower_progress.clone())
+            .put_backfill(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                complete_lower_progress.clone(),
+            )
             .await
             .expect("put completion marker");
-        assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 3);
+        assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 1);
         assert_backfill_eq(
             &store
                 .get_backfill(&account, &scope)
@@ -702,6 +1088,10 @@ mod tests {
             store
                 .put_backfill(
                     &account,
+                    store
+                        .claim_attachment(&account)
+                        .await
+                        .expect("claim attachment"),
                     backfill_checkpoint(target.clone(), partition, 5, None),
                 )
                 .await
@@ -709,13 +1099,29 @@ mod tests {
         }
         let survivor = backfill_checkpoint(bystander.clone(), b"A".to_vec(), 7, None);
         store
-            .put_backfill(&account, survivor.clone())
+            .put_backfill(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                survivor.clone(),
+            )
             .await
             .expect("put bystander partition");
-        assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 4);
+        assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 2);
 
         store
-            .delete_backfill(&account, &target)
+            .retire_lane(
+                &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
+                &target,
+                PurgeLane::Backfill,
+                RetireExpect::Current,
+            )
             .await
             .expect("delete backfill");
 
@@ -758,6 +1164,10 @@ mod tests {
             store
                 .put_change_cursor(
                     account,
+                    store
+                        .claim_attachment(account)
+                        .await
+                        .expect("claim attachment"),
                     change_cursor(email.clone(), ProtocolKind::Jmap, 1, None),
                 )
                 .await
@@ -766,6 +1176,10 @@ mod tests {
                 store
                     .put_backfill(
                         account,
+                        store
+                            .claim_attachment(account)
+                            .await
+                            .expect("claim attachment"),
                         backfill_checkpoint(folder.clone(), partition, 5, None),
                     )
                     .await
@@ -776,14 +1190,21 @@ mod tests {
         let ledger = DebtLedger::new();
         let expected_ledger = encode_ledger(&ledger);
         store
-            .clear_account_checkpoints(&target, ledger)
+            .clear_account_checkpoints(
+                &target,
+                store
+                    .claim_attachment(&target)
+                    .await
+                    .expect("claim attachment"),
+                ledger,
+            )
             .await
             .expect("clear account checkpoints");
 
         assert_eq!(count_rows(&writer, "change", "acct-a").await, 0);
         assert_eq!(count_rows(&writer, "backfill", "acct-a").await, 0);
         assert_eq!(count_rows(&writer, "change", "acct-b").await, 1);
-        assert_eq!(count_rows(&writer, "backfill", "acct-b").await, 2);
+        assert_eq!(count_rows(&writer, "backfill", "acct-b").await, 1);
         assert!(
             store
                 .get_backfill(&target, &folder)
@@ -852,7 +1273,13 @@ mod tests {
         store
             .apply_transition(
                 &account,
+                store
+                    .claim_attachment(&account)
+                    .await
+                    .expect("claim attachment"),
                 bifrost_sync::CheckpointTransition {
+                    expected_generation: None,
+                    row_tag: None,
                     checkpoint: Checkpoint::Change(change_cursor(
                         scope.clone(),
                         ProtocolKind::Jmap,
@@ -956,6 +1383,10 @@ mod tests {
         store
             .put_change_cursor(
                 &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
                 change_cursor(account_scope.clone(), ProtocolKind::Gmail, 1, None),
             )
             .await
@@ -963,6 +1394,10 @@ mod tests {
         store
             .put_change_cursor(
                 &acct_b,
+                store
+                    .claim_attachment(&acct_b)
+                    .await
+                    .expect("claim attachment"),
                 change_cursor(account_scope.clone(), ProtocolKind::Gmail, 2, Some(vec![8])),
             )
             .await
@@ -970,6 +1405,10 @@ mod tests {
         store
             .put_change_cursor(
                 &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
                 change_cursor(email_scope.clone(), ProtocolKind::Jmap, 3, Some(vec![1])),
             )
             .await
@@ -977,18 +1416,35 @@ mod tests {
         store
             .put_change_cursor(
                 &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
                 change_cursor(email_scope.clone(), ProtocolKind::Jmap, 4, None),
             )
             .await
             .expect("replace acct a email change");
         store
-            .delete_change_cursor(&acct_a, &email_scope)
+            .retire_lane(
+                &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
+                &email_scope,
+                PurgeLane::Change,
+                RetireExpect::Current,
+            )
             .await
             .expect("delete acct a email change");
 
         store
             .put_backfill(
                 &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
                 backfill_checkpoint(folder_scope.clone(), b"A".to_vec(), 10, None),
             )
             .await
@@ -996,6 +1452,10 @@ mod tests {
         store
             .put_backfill(
                 &acct_a,
+                store
+                    .claim_attachment(&acct_a)
+                    .await
+                    .expect("claim attachment"),
                 backfill_checkpoint(folder_scope.clone(), b"B".to_vec(), 3, Some(vec![3])),
             )
             .await
@@ -1003,6 +1463,10 @@ mod tests {
         store
             .put_backfill(
                 &acct_b,
+                store
+                    .claim_attachment(&acct_b)
+                    .await
+                    .expect("claim attachment"),
                 backfill_checkpoint(folder_scope, b"A".to_vec(), 20, Some(vec![2])),
             )
             .await

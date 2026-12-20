@@ -6,7 +6,7 @@
 use std::fmt;
 
 use rusqlite::ToSql;
-use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, FromSql, FromSqlError, FromSqlResult, ValueRef};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -99,8 +99,8 @@ impl fmt::Debug for BlobHash {
 }
 
 impl ToSql for BlobHash {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(ValueRef::Blob(&self.0)))
+    fn to_sql(&self, a: Assign) -> rusqlite::Result<()> {
+        self.0.as_slice().to_sql(a)
     }
 }
 

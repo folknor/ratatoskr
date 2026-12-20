@@ -1,4 +1,5 @@
 use iced::Length;
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, text};
 
 use crate::ui::layout::*;
@@ -148,12 +149,12 @@ pub(super) fn general_tab(state: &Settings) -> iced::Element<'_, SettingsMessage
                 .size(TEXT_SM)
                 .style(theme::TextClass::OnPrimary.style()),
         ]
-        .into(),
+        ._boxed(),
         visible: privacy_help_visible,
     }, vec![
         toggle_row("Block Remote Images", "Don't load remote images in email bodies", state.block_remote_images, SettingsMessage::ToggleBlockRemoteImages),
         toggle_row("Phishing Detection", "Warn about suspicious emails", state.phishing_detection, SettingsMessage::TogglePhishingDetection),
     ]));
 
-    col.into()
+    col._boxed()
 }

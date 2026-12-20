@@ -15,6 +15,10 @@ use db::db::queries_extra::{
     ensure_folder_rows, insert_attachments, insert_messages, maybe_update_chat_state,
     query_user_emails, upsert_labels, upsert_thread_aggregate, upsert_thread_participants,
 };
+use std::sync::Arc;
+
+use bifrost_sync::SyncEngine;
+use bifrost_types::{AccountId, MembershipGeneration, MembershipScope, ObjectId};
 use rusqlite::OptionalExtension;
 
 use super::BifrostConsumerStores;
@@ -26,6 +30,11 @@ use crate::bifrost::imap_object_id::decode_imap_object_id;
 pub struct PersistAffected {
     pub thread_ids: Vec<String>,
     pub message_ids: Vec<String>,
+}
+
+pub(super) struct ImapAuthority {
+    pub engine: Arc<SyncEngine>,
+    pub announcements: Vec<MembershipGeneration>,
 }
 
 // Finding G (pending-ops guard): the legacy Graph delta path ran
@@ -54,19 +63,26 @@ pub async fn persist(
         &NamespaceAttribution::Personal,
         rows,
         deleted_ids,
+        None,
     )
     .await
 }
 
-pub async fn persist_in_namespace(
+pub(super) async fn persist_in_namespace(
     stores: &BifrostConsumerStores,
     account_id: &str,
     provider: BifrostProviderKind,
     namespace: &NamespaceAttribution,
     rows: &[ConsumerMessageRow],
     deleted_ids: &[String],
+    imap_authority: Option<ImapAuthority>,
 ) -> Result<PersistAffected, String> {
-    if rows.is_empty() && deleted_ids.is_empty() {
+    if rows.is_empty()
+        && deleted_ids.is_empty()
+        && imap_authority
+            .as_ref()
+            .is_none_or(|authority| authority.announcements.is_empty())
+    {
         return Ok(PersistAffected::default());
     }
 
@@ -86,6 +102,10 @@ pub async fn persist_in_namespace(
             move |conn| {
                 let tx = conn.transaction().map_err(|error| error.to_string())?;
                 let mut rows = rows;
+                let mut retired_ids = Vec::new();
+                if let Some(authority) = &imap_authority {
+                    retired_ids = apply_imap_generations(&tx, &account_id, authority, &rows)?;
+                }
                 if provider == BifrostProviderKind::Imap {
                     for row in &mut rows {
                         adopt_existing_imap_identity(&tx, row)?;
@@ -130,7 +150,7 @@ pub async fn persist_in_namespace(
                         }
                     }
                 });
-                let deleted_ids = if provider == BifrostProviderKind::Imap {
+                let mut deleted_ids = if provider == BifrostProviderKind::Imap {
                     resolve_imap_deleted_ids(&tx, &account_id, &deleted_ids)?
                 } else {
                     deleted_ids
@@ -145,6 +165,14 @@ pub async fn persist_in_namespace(
                 let messages: Vec<_> = rows.iter().map(|row| row.message.clone()).collect();
                 insert_messages(&tx, &messages)
                     .map_err(|error| format!("insert messages: {error}"))?;
+                for row in &rows {
+                    if let Some(id) = &row.imap_object_id {
+                        tx.execute(
+                            "UPDATE messages SET imap_object_id = ?3 WHERE account_id = ?1 AND id = ?2",
+                            rusqlite::params![account_id, row.message.id, id],
+                        ).map_err(|error| format!("persist IMAP object id: {error}"))?;
+                    }
+                }
 
                 let mut thread_ids = BTreeSet::new();
                 let mut message_ids = Vec::new();
@@ -401,6 +429,7 @@ pub async fn persist_in_namespace(
                         .map_err(|error| format!("delete destroyed messages: {error}"))?;
                 }
 
+                deleted_ids.extend(retired_ids);
                 assert_no_foreign_key_violations(&tx)?;
                 tx.commit().map_err(|error| error.to_string())?;
                 Ok((
@@ -504,6 +533,107 @@ fn label_write_row(label: &LabelKind, account_id: &str) -> LabelWriteRow {
     }
 }
 
+fn apply_imap_generations(
+    tx: &db::db::WriteTxn<'_>,
+    account: &str,
+    authority: &ImapAuthority,
+    rows: &[ConsumerMessageRow],
+) -> Result<Vec<String>, String> {
+    let account_id = AccountId(account.to_owned());
+    let classify = |id: String| {
+        authority
+            .engine
+            .identity_generation(&account_id, &ObjectId(id))
+            .map_err(|error| error.to_string())
+    };
+    let mut retired = Vec::new();
+    for announcement in &authority.announcements {
+        let MembershipScope::Folder(folder) = &announcement.membership else {
+            return Err("unsupported IMAP membership generation scope".into());
+        };
+        // Most batches repeat the installed predicate. Only scan on a change.
+        let stored: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT identity_generation FROM imap_membership_generations
+             WHERE account_id = ?1 AND folder_id = ?2",
+                rusqlite::params![account, folder.0],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if stored.as_ref() == Some(&announcement.generation.0) {
+            continue;
+        }
+        let mut stmt = tx
+            .prepare(
+                "SELECT id, imap_object_id, imap_uidvalidity, imap_uid FROM messages
+             WHERE account_id = ?1 AND imap_folder = ?2",
+            )
+            .map_err(|error| error.to_string())?;
+        let candidates = stmt
+            .query_map(rusqlite::params![account, folder.0], |row| {
+                let opaque_id: Option<String> = row.get(1)?;
+                let uidvalidity: Option<i64> = row.get(2)?;
+                let uid: Option<i64> = row.get(3)?;
+                let id: String = row.get(0)?;
+                let remote_id = opaque_id.or_else(|| {
+                    Some(crate::bifrost::imap_object_id::encode_imap_object_id(
+                        &folder.0,
+                        uidvalidity?,
+                        uid?,
+                    ))
+                });
+                Ok((id, remote_id))
+            })
+            .map_err(|error| error.to_string())?;
+        let mut old = Vec::new();
+        for candidate in candidates {
+            let (local, remote) = candidate.map_err(|error| error.to_string())?;
+            let classified = remote.map(classify).transpose()?.flatten();
+            if classified.as_ref()
+                != Some(&(
+                    announcement.membership.clone(),
+                    announcement.generation.clone(),
+                ))
+            {
+                old.push(local);
+            }
+        }
+        drop(stmt);
+        delete_messages_and_cleanup_threads(tx, account, &old)?;
+        retired.extend(old);
+        tx.execute(
+            "INSERT OR REPLACE INTO imap_membership_generations VALUES (?1, ?2, ?3)",
+            rusqlite::params![account, folder.0, announcement.generation.0],
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    for row in rows {
+        let (Some(folder), Some(remote)) = (&row.message.imap_folder, &row.imap_object_id) else {
+            continue;
+        };
+        let predicate: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT identity_generation FROM imap_membership_generations
+             WHERE account_id = ?1 AND folder_id = ?2",
+                rusqlite::params![account, folder],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|error| error.to_string())?;
+        if let Some(predicate) = predicate
+            && !matches!(classify(remote.clone())?, Some((MembershipScope::Folder(id), generation))
+                if id.0 == *folder && generation.0 == predicate)
+        {
+            return Err(format!(
+                "IMAP message {} belongs to a retired folder generation",
+                row.message.id
+            ));
+        }
+    }
+    Ok(retired)
+}
+
 fn adopt_existing_imap_identity(
     tx: &db::db::WriteTxn<'_>,
     row: &mut ConsumerMessageRow,
@@ -515,9 +645,10 @@ fn adopt_existing_imap_identity(
     let existing: Option<(String, String)> = tx
         .query_row(
             "SELECT id, thread_id FROM messages \
-             WHERE account_id = ?1 AND imap_folder = ?2 AND imap_uid = ?3 \
+             WHERE account_id = ?1 AND imap_folder = ?2 AND imap_uid = ?3 AND (imap_uidvalidity = ?4 OR imap_uidvalidity IS NULL) \
+             AND (imap_object_id = ?5 OR imap_object_id IS NULL) \
              LIMIT 1",
-            rusqlite::params![row.message.account_id, folder, uid],
+            rusqlite::params![row.message.account_id, folder, uid, row.message.imap_uidvalidity, row.imap_object_id],
             |lookup| Ok((lookup.get(0)?, lookup.get(1)?)),
         )
         .optional()
@@ -545,9 +676,10 @@ fn resolve_imap_deleted_ids(
                 let local_id = tx
                     .query_row(
                         "SELECT id FROM messages \
-                         WHERE account_id = ?1 AND imap_folder = ?2 AND imap_uid = ?3 \
+                         WHERE account_id = ?1 AND imap_folder = ?2 AND imap_uid = ?3 AND imap_uidvalidity = ?4 \
+                         AND (imap_object_id = ?5 OR imap_object_id IS NULL) \
                          LIMIT 1",
-                        rusqlite::params![account_id, decoded.folder, i64::from(decoded.uid)],
+                        rusqlite::params![account_id, decoded.folder, i64::from(decoded.uid), i64::from(decoded.uidvalidity), id],
                         |lookup| lookup.get::<_, String>(0),
                     )
                     .optional()

@@ -73,6 +73,7 @@ pub struct HydrateBatch {
 #[derive(Debug, Clone)]
 pub struct ConsumerMessageRow {
     pub message: MessageInsertRow,
+    pub imap_object_id: Option<String>,
     pub folders: Vec<FolderKind>,
     pub labels: Vec<LabelKind>,
     pub keywords: Vec<String>,
@@ -290,6 +291,7 @@ pub async fn hydrate_change_to_message_insert_row(
             ) {
                 return Ok(HydratedChange::Message(
                     Box::new(ConsumerMessageRow {
+                        imap_object_id: None,
                         message: minimal_message_row(&account_id.0, &object.id.0),
                         folders: Vec::new(),
                         labels: Vec::new(),
@@ -305,38 +307,10 @@ pub async fn hydrate_change_to_message_insert_row(
                     outcome,
                 ));
             }
-            // IMAP is deliberately NOT routed to `FullWithBlobs`. Bifrost IMAP
-            // never carries attachments as separate server blobs: its
-            // `get`/inventory path returns the raw RFC822 octets and always
-            // sets `HydratedObject.blobs = []`, and `Projection::Full` and
-            // `Projection::FullWithBlobs` request the IDENTICAL FETCH (UID +
-            // RFC822.SIZE + full BODY.PEEK) - the blob projection is a no-op
-            // for IMAP (research/bifrost imap `account/get.rs`). The IMAP arm
-            // of `build_consumer_row` rebuilds attachment + inline-image rows
-            // by re-parsing that RFC822 MIME tree, which is the SOLE source of
-            // IMAP attachment fidelity, so `FullWithBlobs` would only add a
-            // misleading intent (and, were bifrost IMAP to ever populate
-            // `blobs`, a wasted blob download that the MIME re-parse discards).
-            let projection = if matches!(
-                provider,
-                BifrostProviderKind::Graph | BifrostProviderKind::Gmail
-            ) {
-                HydrationProjection::FullWithBlobs
-            } else {
-                HydrationProjection::Full
-            };
-            let message = engine
-                .message_hydrate(account_id, ObjectId(object.id.0.clone()), projection)
-                .await?;
-            Ok(HydratedChange::Message(
-                Box::new(
-                    message_to_consumer_row(
-                        engine, account_id, provider, folder_map, message, outcome,
-                    )
-                    .await?,
-                ),
-                outcome,
-            ))
+            hydrate_object(engine, account_id, provider, folder_map, &object.id).await
+        }
+        Change::Inventory(entry) => {
+            hydrate_object(engine, account_id, provider, folder_map, &entry.id).await
         }
         Change::ScopeChange(scope)
             if provider == BifrostProviderKind::Gmail
@@ -375,6 +349,34 @@ pub async fn hydrate_change_to_message_insert_row(
     }
 }
 
+async fn hydrate_object(
+    engine: &SyncEngine,
+    account_id: &AccountId,
+    provider: BifrostProviderKind,
+    folder_map: &HashMap<String, FolderKind>,
+    id: &ObjectId,
+) -> Result<HydratedChange, bifrost_sync::Error> {
+    let projection = if matches!(
+        provider,
+        BifrostProviderKind::Graph | BifrostProviderKind::Gmail
+    ) {
+        HydrationProjection::FullWithBlobs
+    } else {
+        HydrationProjection::Full
+    };
+    let message = engine
+        .message_hydrate(account_id, id.clone(), projection)
+        .await?;
+    let outcome = HydrationOutcome::Succeeded;
+    Ok(HydratedChange::Message(
+        Box::new(
+            message_to_consumer_row(engine, account_id, provider, folder_map, message, outcome)
+                .await?,
+        ),
+        outcome,
+    ))
+}
+
 #[cfg(test)]
 pub fn hydrate_change_to_message_insert_row_offline(
     account_id: &str,
@@ -395,6 +397,7 @@ pub fn hydrate_change_to_message_insert_row_offline(
             }
             HydratedChange::Message(
                 Box::new(ConsumerMessageRow {
+                    imap_object_id: None,
                     message: minimal_message_row(account_id, &object.id.0),
                     folders: Vec::new(),
                     labels: Vec::new(),
@@ -693,8 +696,12 @@ pub(crate) fn build_consumer_row(
         })
         .unwrap_or((None, None, None));
     if provider == BifrostProviderKind::Imap {
-        if let Some(decoded) = &decoded_imap {
+        if let Some(decoded) = &decoded_imap
+            && (message.id.0.starts_with("imap1:") || message.id.0.starts_with("imap2:"))
+        {
             message_id = format!("imap-{}-{}-{}", account_id.0, decoded.folder, decoded.uid);
+        } else if decoded_imap.is_some() {
+            message_id = format!("imap-{}-{}", account_id.0, message.id.0);
         }
         let root = root_thread_reference(
             message_id_header.as_deref(),
@@ -815,6 +822,7 @@ pub(crate) fn build_consumer_row(
         attachments: Vec::new(),
     };
     ConsumerMessageRow {
+        imap_object_id: decoded_imap.as_ref().map(|_| message.id.0.clone()),
         message: row,
         folders,
         labels,
@@ -1312,6 +1320,7 @@ fn synthetic_to_row(
         .any(|keyword| keyword == "$important");
     HydratedChange::Message(
         Box::new(ConsumerMessageRow {
+            imap_object_id: None,
             message,
             folders,
             labels,
@@ -1493,6 +1502,7 @@ Content-ID: <pixel@example.test>\r\n\
 pngbytes\r\n\
 --x--\r\n";
         let message = Message {
+            draft_parts: Vec::new(),
             id: object_id,
             thread_id: None,
             from: vec![Address {
@@ -1670,6 +1680,7 @@ pngbytes\r\n\
             "client-keyword".to_string(),
         ]);
         let message = Message {
+            draft_parts: Vec::new(),
             id: ObjectId("m1".to_string()),
             thread_id: Some(ThreadId("t1".to_string())),
             from: vec![Address::bare("sender@example.com")],
@@ -1736,6 +1747,7 @@ pngbytes\r\n\
             "$gmail-label:Label_1:Project".to_string(),
         ]);
         let message = Message {
+            draft_parts: Vec::new(),
             id: ObjectId("gmail-msg-1".to_string()),
             thread_id: Some(ThreadId("gmail-thread-1".to_string())),
             from: vec![Address::bare("sender@example.com")],

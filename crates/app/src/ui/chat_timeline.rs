@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, image, row, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -133,7 +134,7 @@ impl Component for ChatTimeline {
             .center_y(Length::Fill)
             .width(Length::Fill)
             .height(Length::Fill);
-            return column![header, loading].into();
+            return column![header, loading]._boxed();
         }
 
         let mut col = column![].spacing(CHAT_BUBBLE_SPACING).padding(SPACE_MD);
@@ -149,7 +150,12 @@ impl Component for ChatTimeline {
             .on_press(ChatTimelineMessage::LoadOlder)
             .padding(SPACE_XS)
             .style(theme::ButtonClass::Ghost.style());
-            col = col.push(container(load_btn).center_x(Length::Fill).padding(SPACE_SM));
+            col = col.push(
+                container(load_btn)
+                    .center_x(Length::Fill)
+                    .padding(SPACE_SM)
+                    ._boxed(),
+            );
         }
 
         let mut prev: Option<&ChatMessage> = None;
@@ -158,9 +164,9 @@ impl Component for ChatTimeline {
             // Date separator
             if let Some(p) = prev {
                 if needs_date_separator(p, msg) {
-                    col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING));
+                    col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING)._boxed());
                     col = col.push(date_separator(msg.date));
-                    col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING));
+                    col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING)._boxed());
                 }
 
                 // Subject change indicator
@@ -170,18 +176,23 @@ impl Component for ChatTimeline {
                     col = col.push(
                         text(subj)
                             .size(TEXT_MD)
-                            .style(theme::TextClass::Muted.style()),
+                            .style(theme::TextClass::Muted.style())
+                            ._boxed(),
                     );
                 }
 
                 // Extra spacing on sender change
                 if p.is_from_user != msg.is_from_user {
-                    col = col.push(Space::new().height(CHAT_GROUP_SPACING - CHAT_BUBBLE_SPACING));
+                    col = col.push(
+                        Space::new()
+                            .height(CHAT_GROUP_SPACING - CHAT_BUBBLE_SPACING)
+                            ._boxed(),
+                    );
                 }
             } else {
                 // First message - add date separator
                 col = col.push(date_separator(msg.date));
-                col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING));
+                col = col.push(Space::new().height(CHAT_DATE_SEPARATOR_SPACING)._boxed());
             }
 
             col = col.push(chat_bubble(
@@ -196,7 +207,7 @@ impl Component for ChatTimeline {
             .id(CHAT_SCROLLABLE_ID.to_string())
             .height(Length::Fill)
             .width(Length::Fill);
-        column![header, body].into()
+        column![header, body]._boxed()
     }
 }
 
@@ -234,7 +245,7 @@ fn chat_header<'a>(contact_email: &'a str, has_messages: bool) -> Element<'a, Ch
     container(row)
         .padding(PAD_PANEL_HEADER)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── Bubble rendering ───────────────────────────────────
@@ -286,13 +297,14 @@ fn chat_bubble<'a>(
         .on_press(ChatTimelineMessage::ToggleExpand(msg.message_id.clone()))
         .style(theme::ButtonClass::Ghost.style())
         .padding(0);
-        content = content.push(toggle);
+        content = content.push(toggle._boxed());
     }
 
     content = content.push(
         text(format_time(msg.date))
             .size(TEXT_SM)
-            .style(theme::TextClass::Muted.style()),
+            .style(theme::TextClass::Muted.style())
+            ._boxed(),
     );
 
     let style = if msg.is_from_user {
@@ -320,20 +332,20 @@ fn chat_bubble<'a>(
             col = col.push(inline_image_widget(handle));
         }
     }
-    col = col.push(bubble);
+    col = col.push(bubble._boxed());
 
     if msg.is_from_user {
         // Right-aligned: spacer + content column.
         row![Space::new().width(Length::Fill), col]
             .align_y(Alignment::End)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     } else {
         // Left-aligned: content column + spacer.
         row![col, Space::new().width(Length::Fill)]
             .align_y(Alignment::Start)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     }
 }
 
@@ -349,7 +361,7 @@ fn inline_image_widget<'a>(handle: &'a image::Handle) -> Element<'a, ChatTimelin
             .content_fit(iced::ContentFit::Contain),
     )
     .width(Length::Fit.max(CHAT_BUBBLE_MAX_WIDTH))
-    .into()
+    ._boxed()
 }
 
 fn date_separator<'a>(timestamp: i64) -> Element<'a, ChatTimelineMessage> {
@@ -361,7 +373,7 @@ fn date_separator<'a>(timestamp: i64) -> Element<'a, ChatTimelineMessage> {
     )
     .center_x(Length::Fill)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Helpers ────────────────────────────────────────────

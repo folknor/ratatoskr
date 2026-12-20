@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{
     Space, button, column, container, pick_list, row, scrollable, text, text_input,
 };
@@ -37,7 +38,8 @@ pub(super) fn event_editor_card<'a>(
             Space::new().width(Length::Fill),
             close_btn,
         ]
-        .align_y(Alignment::Center),
+        .align_y(Alignment::Center)
+        ._boxed(),
     );
 
     if is_creating {
@@ -60,14 +62,14 @@ pub(super) fn event_editor_card<'a>(
         .padding(PAD_INPUT)
         .width(Length::Fill)
         .style(theme::PickListClass::Ghost.style());
-        content = content.push(form_field("Calendar", picker.into()));
+        content = content.push(form_field("Calendar", picker._boxed()));
     } else {
         let label = event
             .calendar_name
             .as_deref()
             .or(event.calendar_id.as_deref())
             .unwrap_or("Unknown calendar");
-        content = content.push(form_field("Calendar", text(label).size(TEXT_MD).into()));
+        content = content.push(form_field("Calendar", text(label).size(TEXT_MD)._boxed()));
     }
 
     content = content.push(form_field(
@@ -78,7 +80,7 @@ pub(super) fn event_editor_card<'a>(
             .on_redo(CalendarMessage::EventFieldRedo(EventTextField::Title))
             .padding(PAD_INPUT)
             .size(TEXT_MD)
-            .into(),
+            ._boxed(),
     ));
 
     let date_str = format!(
@@ -88,7 +90,7 @@ pub(super) fn event_editor_card<'a>(
         event.start_date.day(),
         event.start_date.year(),
     );
-    content = content.push(form_field("Date", text(date_str).size(TEXT_MD).into()));
+    content = content.push(form_field("Date", text(date_str).size(TEXT_MD)._boxed()));
 
     if !event.all_day {
         let time_row = time_input_row(event);
@@ -106,7 +108,7 @@ pub(super) fn event_editor_card<'a>(
         )))
         .padding(PAD_ICON_BTN)
         .style(theme::ButtonClass::Ghost.style());
-    content = content.push(all_day_btn);
+    content = content.push(all_day_btn._boxed());
 
     content = content.push(form_field(
         "Location",
@@ -116,7 +118,7 @@ pub(super) fn event_editor_card<'a>(
             .on_redo(CalendarMessage::EventFieldRedo(EventTextField::Location))
             .padding(PAD_INPUT)
             .size(TEXT_MD)
-            .into(),
+            ._boxed(),
     ));
 
     content = content.push(form_field(
@@ -127,7 +129,7 @@ pub(super) fn event_editor_card<'a>(
             .on_redo(CalendarMessage::EventFieldRedo(EventTextField::Description))
             .padding(PAD_INPUT)
             .size(TEXT_MD)
-            .into(),
+            ._boxed(),
     ));
 
     let tz_display = event.timezone.as_deref().unwrap_or("Local");
@@ -138,7 +140,7 @@ pub(super) fn event_editor_card<'a>(
         })
         .padding(PAD_INPUT)
         .size(TEXT_SM);
-    content = content.push(form_field("Timezone", tz_input.into()));
+    content = content.push(form_field("Timezone", tz_input._boxed()));
 
     let avail = event.availability.as_deref().unwrap_or("busy");
     let avail_options = ["busy", "free", "tentative", "oof"];
@@ -166,10 +168,11 @@ pub(super) fn event_editor_card<'a>(
                 theme::ButtonClass::Nav { active: true }.style()
             } else {
                 theme::ButtonClass::Ghost.style()
-            }),
+            })
+            ._boxed(),
         );
     }
-    content = content.push(form_field("Availability", avail_row.into()));
+    content = content.push(form_field("Availability", avail_row._boxed()));
 
     let vis = event.visibility.as_deref().unwrap_or("default");
     let vis_options = ["default", "public", "private"];
@@ -196,10 +199,11 @@ pub(super) fn event_editor_card<'a>(
                 theme::ButtonClass::Nav { active: true }.style()
             } else {
                 theme::ButtonClass::Ghost.style()
-            }),
+            })
+            ._boxed(),
         );
     }
-    content = content.push(form_field("Visibility", vis_row.into()));
+    content = content.push(form_field("Visibility", vis_row._boxed()));
 
     let has_recurrence = event.recurrence_rule.is_some();
     let recurrence_label = if has_recurrence {
@@ -220,7 +224,7 @@ pub(super) fn event_editor_card<'a>(
         ))
         .padding(PAD_ICON_BTN)
         .style(theme::ButtonClass::Ghost.style());
-    content = content.push(form_field("Recurrence", recurrence_toggle.into()));
+    content = content.push(form_field("Recurrence", recurrence_toggle._boxed()));
 
     let can_save = event.calendar_id.is_some();
     let save_btn = button(text("Save").size(TEXT_SM))
@@ -240,7 +244,7 @@ pub(super) fn event_editor_card<'a>(
     let mut action_row = row![save_btn, cancel_btn].spacing(SPACE_XS);
 
     if !is_creating && let Some(ref id) = event.id {
-        action_row = action_row.push(Space::new().width(Length::Fill));
+        action_row = action_row.push(Space::new().width(Length::Fill)._boxed());
         action_row = action_row.push(
             button(text("Delete").size(TEXT_SM).style(text::danger))
                 .on_press(CalendarMessage::ConfirmDeleteEvent {
@@ -249,12 +253,13 @@ pub(super) fn event_editor_card<'a>(
                     account_id: event.account_id.clone(),
                 })
                 .padding(PAD_BUTTON)
-                .style(theme::ButtonClass::Ghost.style()),
+                .style(theme::ButtonClass::Ghost.style())
+                ._boxed(),
         );
     }
 
-    content = content.push(Space::new().height(SPACE_XS));
-    content = content.push(action_row);
+    content = content.push(Space::new().height(SPACE_XS)._boxed());
+    content = content.push(action_row._boxed());
 
     let scrollable_content = scrollable(content).height(Length::Shrink);
 
@@ -263,7 +268,7 @@ pub(super) fn event_editor_card<'a>(
         .height(Length::Fit.max(CALENDAR_OVERLAY_MAX_HEIGHT))
         .padding(PAD_CARD)
         .style(theme::ContainerClass::Elevated.style())
-        .into()
+        ._boxed()
 }
 
 /// A labeled form field row: label on left, widget on right.
@@ -286,7 +291,7 @@ fn form_field<'a>(
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center)
-    .into()
+    ._boxed()
 }
 
 /// Time input row with start and end hour:minute text inputs.
@@ -326,5 +331,5 @@ fn time_input_row(event: &CalendarEventData) -> Element<'_, CalendarMessage> {
     ]
     .spacing(SPACE_XXS)
     .align_y(Alignment::Center)
-    .into()
+    ._boxed()
 }

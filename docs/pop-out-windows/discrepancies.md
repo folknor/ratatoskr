@@ -74,7 +74,7 @@ Spec references are to `docs/pop-out-windows/problem-statement.md`
 
 6. **Original HTML mode does not actually fetch remote content.** Problem
    statement §"Rendering Mode": Original HTML "renders the full HTML as
-   sent, including remote images and original styles … subject to the
+   sent, including remote images and original styles ... subject to the
    app's remote-content and tracking-pixel controls". The remote-content
    banner renders (`message_view.rs:688-713`) and `LoadRemoteContent`
    flips `state.remote_content_loaded`, but `block_remote_images` is

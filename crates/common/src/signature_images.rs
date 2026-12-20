@@ -11,7 +11,7 @@ use store::inline_image_store::{InlineImage, InlineImageStoreReadState};
 // Regex patterns - compiled once via LazyLock
 // ---------------------------------------------------------------------------
 
-/// Matches `<img …>` tags (case-insensitive, non-greedy).
+/// Matches `<img ...>` tags (case-insensitive, non-greedy).
 static IMG_TAG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<img\b[^>]*>").expect("IMG_TAG_RE"));
 
@@ -30,7 +30,7 @@ static DATA_URI_RE: LazyLock<Regex> =
 /// Result of processing signature images: the rewritten HTML and the images
 /// extracted from data URIs, ready for batch insertion into the inline store.
 pub struct ProcessedSignatureImages {
-    /// HTML with data-URI `<img src="…">` rewritten to content-hash references.
+    /// HTML with data-URI `<img src="...">` rewritten to content-hash references.
     pub html: String,
     /// Decoded images to insert into the inline image store.
     pub images: Vec<InlineImage>,

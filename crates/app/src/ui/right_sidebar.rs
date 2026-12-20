@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, scrollable, text};
 use iced::{Element, Length, Padding};
 use jiff::civil::Date as NaiveDate;
@@ -23,7 +24,7 @@ pub struct RightSidebarData<'a> {
 
 pub fn view<'a>(open: bool, data: &RightSidebarData<'a>) -> Element<'a, Message> {
     if !open {
-        return Space::new().width(0).height(0).into();
+        return Space::new().width(0).height(0)._boxed();
     }
 
     let content = column![
@@ -44,10 +45,10 @@ pub fn view<'a>(open: bool, data: &RightSidebarData<'a>) -> Element<'a, Message>
     .width(RIGHT_SIDEBAR_WIDTH)
     .height(Length::Fill)
     .style(theme::ContainerClass::Sidebar.style())
-    .into()
+    ._boxed()
 }
 
-fn calendar_section(cal: &CalendarState) -> Element<'_, Message> {
+fn calendar_section(cal: &CalendarState) -> impl iced::Widget<Message> + '_ {
     let today = ZonedDateTime::now().date();
 
     let mini = calendar_month::mini_month(
@@ -64,11 +65,10 @@ fn calendar_section(cal: &CalendarState) -> Element<'_, Message> {
 
     container(column![widgets::section_header("CALENDAR"), mini].spacing(SPACE_XXS))
         .padding(PAD_RIGHT_SIDEBAR)
-        .into()
 }
 
 /// Show today's calendar events as a compact time + title list.
-fn agenda_section(cal: &CalendarState) -> Element<'_, Message> {
+fn agenda_section(cal: &CalendarState) -> impl iced::Widget<Message> + '_ {
     let today = ZonedDateTime::now().date();
     let today_events = events_for_date(&cal.events, today);
 
@@ -79,22 +79,23 @@ fn agenda_section(cal: &CalendarState) -> Element<'_, Message> {
                 .style(theme::TextClass::Tertiary.style()),
         )
         .padding(PAD_ICON_BTN)
-        .into()
+        ._boxed()
     } else {
         let mut items = column![].spacing(SPACE_XXXS);
         for ev in &today_events {
-            items = items.push(agenda_item(ev));
+            items = items.push(agenda_item(ev)._boxed());
         }
-        container(items).padding(PAD_ICON_BTN).into()
+        container(items).padding(PAD_ICON_BTN)._boxed()
     };
 
     container(column![widgets::section_header("TODAY'S AGENDA"), body].spacing(SPACE_XXS))
         .padding(PAD_RIGHT_SIDEBAR)
-        .into()
 }
 
 /// A single agenda row: time range + title. Clicking opens the event detail.
-fn agenda_item(event: &crate::ui::calendar_time_grid::TimeGridEvent) -> Element<'_, Message> {
+fn agenda_item(
+    event: &crate::ui::calendar_time_grid::TimeGridEvent,
+) -> impl iced::Widget<Message> + '_ {
     let time_label = if event.all_day {
         "All day".to_string()
     } else {
@@ -118,10 +119,9 @@ fn agenda_item(event: &crate::ui::calendar_time_grid::TimeGridEvent) -> Element<
         .padding(Padding::from([SPACE_XXXS, 0.0]))
         .width(Length::Fill)
         .style(theme::ButtonClass::Ghost.style())
-        .into()
 }
 
-fn pinned_section(threads: &[Thread]) -> Element<'_, Message> {
+fn pinned_section(threads: &[Thread]) -> impl iced::Widget<Message> + '_ {
     let starred: Vec<&Thread> = threads
         .iter()
         .filter(|t| t.is_starred)
@@ -135,22 +135,21 @@ fn pinned_section(threads: &[Thread]) -> Element<'_, Message> {
                 .style(theme::TextClass::Tertiary.style()),
         )
         .padding(PAD_ICON_BTN)
-        .into()
+        ._boxed()
     } else {
         let mut items = column![].spacing(SPACE_XS);
         for thread in &starred {
-            items = items.push(starred_item(thread));
+            items = items.push(starred_item(thread)._boxed());
         }
-        container(items).padding(PAD_ICON_BTN).into()
+        container(items).padding(PAD_ICON_BTN)._boxed()
     };
 
     container(column![widgets::section_header("PINNED ITEMS"), body].spacing(SPACE_XXS))
         .padding(PAD_RIGHT_SIDEBAR)
-        .into()
 }
 
 /// A compact starred thread row: sender on line 1, subject on line 2.
-fn starred_item(thread: &Thread) -> Element<'_, Message> {
+fn starred_item(thread: &Thread) -> impl iced::Widget<Message> + '_ {
     let sender = thread
         .from_name
         .as_deref()
@@ -169,9 +168,7 @@ fn starred_item(thread: &Thread) -> Element<'_, Message> {
         .style(text::base)
         .wrapping(text::Wrapping::None);
 
-    column![sender_text, subject_text]
-        .spacing(SPACE_XXXS)
-        .into()
+    column![sender_text, subject_text].spacing(SPACE_XXXS)
 }
 
 // ── Helpers ─────────────────────────────────────────────

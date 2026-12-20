@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text, text_input};
 use iced::{Element, Length, Padding, Task};
 
@@ -171,7 +172,7 @@ pub struct ThreadList {
     pub search_query: String,
     /// `updated_at` of the active pinned search (unix seconds), when the
     /// thread list is showing a pinned-search snapshot. Drives the
-    /// "Last updated …" indicator under the search bar. `None` means
+    /// "Last updated ..." indicator under the search bar. `None` means
     /// no pinned search is active.
     pub pinned_search_updated_at: Option<i64>,
     /// Direction to auto-advance after an email action removes a thread.
@@ -540,7 +541,7 @@ impl Component for ThreadList {
             .width(Length::Fill)
             .height(Length::Fill)
             .style(theme::ContainerClass::Base.style())
-            .into()
+            ._boxed()
     }
 }
 
@@ -556,7 +557,7 @@ fn thread_list_header<'a>(
     selection_count: usize,
     typeahead: &'a TypeaheadState,
     pinned_search_updated_at: Option<i64>,
-) -> Element<'a, ThreadListMessage> {
+) -> impl iced::Widget<ThreadListMessage> + 'a {
     let search_input = text_input("Search...", search_query)
         .id("search-bar")
         .on_input(ThreadListMessage::SearchInput)
@@ -571,7 +572,7 @@ fn thread_list_header<'a>(
         ))
         .size(TEXT_XS)
         .style(theme::TextClass::Tertiary.style())
-        .into()
+        ._boxed()
     });
 
     let context_row: Element<'a, ThreadListMessage> = if selection_count > 1 {
@@ -591,7 +592,7 @@ fn thread_list_header<'a>(
 
         row![count_text, Space::new().width(Length::Fill), deselect_link,]
             .align_y(iced::Alignment::Center)
-            .into()
+            ._boxed()
     } else {
         match mode {
             ThreadListMode::Scope => row![
@@ -604,7 +605,7 @@ fn thread_list_header<'a>(
                     .style(theme::TextClass::Tertiary.style()),
             ]
             .align_y(iced::Alignment::Center)
-            .into(),
+            ._boxed(),
             ThreadListMode::Search => {
                 let results_text = text(format!("{thread_count} results"))
                     .size(TEXT_SM)
@@ -621,7 +622,7 @@ fn thread_list_header<'a>(
 
                 row![results_text, Space::new().width(Length::Fill), all_link,]
                     .align_y(iced::Alignment::Center)
-                    .into()
+                    ._boxed()
             }
         }
     };
@@ -649,7 +650,8 @@ fn thread_list_header<'a>(
                 item_row = item_row.push(
                     text(detail)
                         .size(TEXT_XS)
-                        .style(theme::TextClass::Tertiary.style()),
+                        .style(theme::TextClass::Tertiary.style())
+                        ._boxed(),
                 );
             }
             list = list.push(
@@ -661,17 +663,19 @@ fn thread_list_header<'a>(
                 .on_press(ThreadListMessage::TypeaheadSelect(i))
                 .padding(0)
                 .style(style.style())
-                .width(Length::Fill),
+                .width(Length::Fill)
+                ._boxed(),
             );
         }
         header_col = header_col.push(
             container(list)
                 .style(theme::ContainerClass::Elevated.style())
-                .width(Length::Fill),
+                .width(Length::Fill)
+                ._boxed(),
         );
     }
 
-    container(header_col).padding(PAD_PANEL_HEADER).into()
+    container(header_col).padding(PAD_PANEL_HEADER)
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -703,5 +707,5 @@ fn thread_list_body(state: &ThreadList) -> Element<'_, ThreadListMessage> {
     scrollable(list)
         .spacing(SCROLLBAR_SPACING)
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }

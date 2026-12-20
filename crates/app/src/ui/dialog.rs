@@ -26,6 +26,7 @@
 //! See `docs/ui/overlay-standardization-plan.md` for the surrounding
 //! context. Existing call sites should migrate to these builders rather
 //! than rolling their own card layout.
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -109,10 +110,9 @@ pub fn alert_dialog<'a, M: Clone + 'a>(
     actions: Vec<DialogAction<M>>,
     width: Option<f32>,
 ) -> Element<'a, M> {
-    let body_text: Element<'a, M> = text(body.into())
+    let body_text = text(body.into())
         .size(TEXT_MD)
-        .style(iced::widget::text::secondary)
-        .into();
+        .style(iced::widget::text::secondary);
     build_dialog_card(
         title.into(),
         body_text,
@@ -128,13 +128,13 @@ pub fn alert_dialog<'a, M: Clone + 'a>(
 /// action row exactly like [`alert_dialog`].
 pub fn form_dialog<'a, M: Clone + 'a>(
     title: impl Into<String>,
-    body: impl Into<Element<'a, M>>,
+    body: impl iced::Widget<M> + 'a,
     actions: Vec<DialogAction<M>>,
     width: Option<f32>,
 ) -> Element<'a, M> {
     build_dialog_card(
         title.into(),
-        body.into(),
+        body,
         actions,
         width.unwrap_or(DIALOG_FORM_WIDTH),
     )
@@ -142,7 +142,7 @@ pub fn form_dialog<'a, M: Clone + 'a>(
 
 fn build_dialog_card<'a, M: Clone + 'a>(
     title: String,
-    body: Element<'a, M>,
+    body: impl iced::Widget<M> + 'a,
     actions: Vec<DialogAction<M>>,
     width_px: f32,
 ) -> Element<'a, M> {
@@ -165,7 +165,7 @@ fn build_dialog_card<'a, M: Clone + 'a>(
         .padding(PAD_CARD)
         .style(theme::ContainerClass::DialogCard.style())
         .width(Length::Fixed(width_px))
-        .into()
+        ._boxed()
 }
 
 fn build_action_row<'a, M: Clone + 'a>(actions: Vec<DialogAction<M>>) -> Element<'a, M> {
@@ -178,7 +178,7 @@ fn build_action_row<'a, M: Clone + 'a>(actions: Vec<DialogAction<M>>) -> Element
     for action in actions {
         row_widget = row_widget.push(render_action(action));
     }
-    row_widget.into()
+    row_widget._boxed()
 }
 
 fn render_action<'a, M: Clone + 'a>(action: DialogAction<M>) -> Element<'a, M> {
@@ -200,5 +200,5 @@ fn render_action<'a, M: Clone + 'a>(action: DialogAction<M>) -> Element<'a, M> {
     if let Some(msg) = action.on_press {
         btn = btn.on_press(msg);
     }
-    btn.into()
+    btn._boxed()
 }

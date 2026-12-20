@@ -6,7 +6,7 @@
 //! # Usage
 //!
 //! ```ignore
-//! use rte::widget::{EditorState, RichTextEditor, Action};
+//! use rte::widget::{Action, EditorState, rich_text_editor};
 //!
 //! struct State {
 //!     editor: EditorState,
@@ -17,10 +17,9 @@
 //!     EditorAction(Action),
 //! }
 //!
-//! fn view(state: &State) -> Element<'_, Message> {
+//! fn view(state: &State) -> impl iced::advanced::Widget<Message, iced::Theme, iced::Renderer> + '_ {
 //!     rich_text_editor(&state.editor)
 //!         .on_action(Message::EditorAction)
-//!         .into()
 //! }
 //!
 //! fn update(state: &mut State, message: Message) {
@@ -51,14 +50,15 @@ use iced::advanced::layout;
 use iced::advanced::mouse::click::Click;
 use iced::advanced::renderer;
 use iced::advanced::renderer::Renderer as _;
-use iced::advanced::text::Paragraph as _;
 use iced::advanced::text::Renderer as TextRenderer;
+use iced::advanced::text::{Hit, Paragraph as _};
 use iced::advanced::widget::{self, Widget};
 use iced::keyboard;
 use iced::mouse;
 use iced::time::{Duration, Instant};
 use iced::window;
 use iced::{Color, Element, Event, Font, Length, Padding, Point, Rectangle, Size, Vector};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// The paragraph type used by the iced Renderer.
 type IcedParagraph = <iced::Renderer as TextRenderer>::Paragraph;
@@ -868,6 +868,8 @@ impl<Message> RichTextEditor<'_, Message> {
 
 // ── Widget trait implementation ─────────────────────────
 
+impl<Message> widget::Meta for RichTextEditor<'_, Message> {}
+
 impl<Message> Widget<Message, iced::Theme, iced::Renderer> for RichTextEditor<'_, Message> {
     fn tag(&self) -> widget::tree::Tag {
         widget::tree::Tag::of::<WidgetState>()
@@ -1062,41 +1064,53 @@ fn paragraph_line_height_px(paragraph: &IcedParagraph) -> f32 {
     font_size * render::LINE_HEIGHT_MULTIPLIER
 }
 
-/// Estimate the number of visual lines in a paragraph.
-fn paragraph_line_count(paragraph: &IcedParagraph) -> usize {
-    let line_height_px = paragraph_line_height_px(paragraph);
-    if line_height_px <= 0.0 {
-        return 1;
-    }
-    let total_height = paragraph.min_bounds().height;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let count = (total_height / line_height_px).ceil() as usize;
-    count.max(1)
+/// Map a buffer-line byte index to a paragraph-wide grapheme offset.
+fn hit_grapheme_offset(paragraph: &IcedParagraph, hit: Hit) -> usize {
+    let lines = &paragraph.buffer().lines;
+    let Some(line) = lines.get(hit.line) else {
+        return 0;
+    };
+
+    let preceding = lines[..hit.line]
+        .iter()
+        .map(|line| {
+            // Rich text omits the separator, but may retain the CR of a CRLF.
+            let text = line.text().strip_suffix('\r').unwrap_or(line.text());
+            crate::document::text_len(text) + 1
+        })
+        .sum::<usize>();
+    let within_line = line
+        .text()
+        .grapheme_indices(true)
+        .take_while(|(start, grapheme)| start + grapheme.len() <= hit.index)
+        .count();
+    preceding + within_line
 }
 
-/// Build a list of `(line_index, start_char_offset)` pairs for all visual lines
-/// in a paragraph. Uses `hit_test` at the left edge of each line to discover
-/// line-start offsets.
+/// Map visual lines to their paragraph-wide grapheme offsets. Wrapped runs
+/// share a buffer line, and glyph indices are relative to that buffer line.
 fn build_line_starts(paragraph: &IcedParagraph) -> Vec<(usize, usize)> {
-    let line_count = paragraph_line_count(paragraph);
-    let line_height_px = paragraph_line_height_px(paragraph);
-
-    let mut line_starts: Vec<(usize, usize)> = Vec::with_capacity(line_count);
-    line_starts.push((0, 0));
-
-    for line_idx in 1..line_count {
-        let probe_y = line_idx as f32 * line_height_px;
-        let probe = Point::new(0.0, probe_y);
-        if let Some(hit) = paragraph.hit_test(probe) {
-            let offset = hit.cursor().index;
-            // Only add if this line starts at a different offset than the previous.
-            if line_starts.last().is_some_and(|&(_, prev)| prev != offset) {
-                line_starts.push((line_idx, offset));
-            }
-        }
-    }
-
-    line_starts
+    paragraph
+        .buffer()
+        .layout_runs()
+        .enumerate()
+        .map(|(visual_line, run)| {
+            let index = run
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.start)
+                .min()
+                .unwrap_or(0);
+            let offset = hit_grapheme_offset(
+                paragraph,
+                Hit {
+                    line: run.line_i,
+                    index,
+                },
+            );
+            (visual_line, offset)
+        })
+        .collect()
 }
 
 /// Find which visual line a character offset falls on within a paragraph.
@@ -1140,10 +1154,11 @@ fn grapheme_pixel_position(paragraph: &IcedParagraph, char_offset: usize) -> Poi
 /// coordinates are in hinted (scaled) space, so results divide by the hint
 /// factor to get logical pixels.
 fn grapheme_position(paragraph: &IcedParagraph, line: usize, index: usize) -> Option<Point> {
-    use unicode_segmentation::UnicodeSegmentation;
-
     let hint_factor = paragraph.hint_factor().unwrap_or(1.0);
     let run = paragraph.buffer().layout_runs().nth(line)?;
+    if run.glyphs.is_empty() {
+        return Some(Point::new(0.0, run.line_y / hint_factor));
+    }
 
     // index represents a grapheme, not a glyph.
     // Find the first glyph for the given grapheme cluster.
@@ -1343,7 +1358,7 @@ fn hit_test_content_point(
         let char_offset = child
             .paragraph
             .hit_test(local_point)
-            .map(|hit| hit.cursor().index)
+            .map(|hit| hit_grapheme_offset(&child.paragraph, hit))
             .unwrap_or(0);
 
         return crate::document::DocPosition::new(block_index, char_offset);
@@ -1363,7 +1378,7 @@ fn hit_test_content_point(
 
     let char_offset = paragraph
         .hit_test(local_point)
-        .map(|hit| hit.cursor().index)
+        .map(|hit| hit_grapheme_offset(paragraph, hit))
         .unwrap_or(0);
 
     crate::document::DocPosition::new(block_index, char_offset)
@@ -1394,6 +1409,46 @@ impl<'a, Message: 'a> From<RichTextEditor<'a, Message>>
     for Element<'a, Message, iced::Theme, iced::Renderer>
 {
     fn from(editor: RichTextEditor<'a, Message>) -> Self {
-        Self::new(editor)
+        editor._boxed()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::document::{DocPosition, Document};
+
+    #[test]
+    fn hit_offsets_count_graphemes_across_buffer_lines() -> Result<(), &'static str> {
+        let mut cache = ParagraphCache::<IcedParagraph>::new();
+        let document =
+            Document::from_blocks(vec![Block::paragraph("\u{e5}e\u{301}\n\u{754c}\u{1f642}")]);
+        cache.layout(
+            &document.blocks,
+            500.0,
+            Font::DEFAULT,
+            Color::BLACK,
+            Color::BLACK,
+        );
+        let paragraph = cache
+            .get(0)
+            .and_then(render::CacheEntry::paragraph)
+            .ok_or("expected a cached paragraph")?;
+
+        assert_eq!(build_line_starts(paragraph), vec![(0, 0), (1, 3)]);
+        assert_eq!(hit_grapheme_offset(paragraph, Hit { line: 0, index: 3 }), 1,);
+
+        let run = paragraph
+            .buffer()
+            .layout_runs()
+            .nth(1)
+            .ok_or("expected a second layout run")?;
+        let scale = paragraph.hint_factor().unwrap_or(1.0);
+        let point = Point::new(100.0, (run.line_top + run.line_height / 2.0) / scale);
+        assert_eq!(
+            hit_test_content_point(point, &cache, &document),
+            DocPosition::new(0, 5),
+        );
+        Ok(())
     }
 }

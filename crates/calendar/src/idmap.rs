@@ -6,10 +6,11 @@
 //! bare event id.
 
 use super::actions::CalendarEventInput;
+use bifrost_types::calendar::{OccurrenceKey, RecurrenceRule};
 use bifrost_types::{
     Calendar, CalendarEvent, CalendarId, EventAvailability, EventCreate, EventPatch,
     EventRecurrence, EventReminder, EventStatus, EventTime, EventVisibility, ProtocolKind,
-    ReminderOffset, ReminderTrigger, RsvpStatus,
+    RecurrenceEdit, ReminderOffset, ReminderTrigger, RsvpStatus,
 };
 use db::db::queries_extra::calendar_contacts_writes::{
     CalDavAttendee, CalDavReminder, CalendarEventRow, DiscoveredCalendar,
@@ -85,13 +86,20 @@ pub fn event_dedup_key(event: &CalendarEvent) -> String {
             .uid
             .clone()
             .unwrap_or_else(|| href_synthetic_uid(&event.native_id));
-        make_google_event_id(&uid, event.recurrence.recurrence_id.as_deref())
+        make_google_event_id(&uid, recurrence_id(event).as_deref())
     } else {
-        native_event_id(event).to_string()
+        event_remote_id(event)
     }
 }
 
 pub fn event_remote_id(event: &CalendarEvent) -> String {
+    if matches!(
+        event.provenance.provider,
+        ProtocolKind::CalDav | ProtocolKind::Jmap
+    ) {
+        // CalDAV and JMAP share native_id between the master and its overrides.
+        return event.id.0.clone();
+    }
     native_event_id(event).to_string()
 }
 
@@ -239,8 +247,21 @@ pub fn input_to_event_create(calendar_remote_id: &str, input: &CalendarEventInpu
     }
 }
 
-pub fn input_to_event_patch(input: &CalendarEventInput) -> EventPatch {
-    EventPatch {
+pub fn input_to_event_patch(
+    input: &CalendarEventInput,
+    stored_rule: Option<&str>,
+) -> Result<EventPatch, String> {
+    // The editor submits a full form. An unchanged rule is an observation,
+    // and a changed rule must leave the provider's exception dates intact.
+    let recurrence = match input.recurrence_rule.as_deref() {
+        rule if rule == stored_rule => None,
+        None => Some(RecurrenceEdit::Clear),
+        Some(rule) => Some(RecurrenceEdit::Rule(
+            rule.parse::<RecurrenceRule>()
+                .map_err(|error| format!("Invalid calendar recurrence rule: {error}"))?,
+        )),
+    };
+    Ok(EventPatch {
         expected_version: None,
         calendar_id: None,
         title: Some(Some(input.title.clone())),
@@ -273,55 +294,18 @@ pub fn input_to_event_patch(input: &CalendarEventInput) -> EventPatch {
                 .unwrap_or(EventVisibility::Default),
         ),
         attendees: None,
-        recurrence: Some(EventRecurrence {
-            rrule: input.recurrence_rule.clone(),
-            ..EventRecurrence::default()
-        }),
-    }
+        recurrence,
+    })
 }
 
 fn recurrence_id(event: &CalendarEvent) -> Option<String> {
-    // Graph's seriesMasterId is not an RFC5545 RECURRENCE-ID.
-    (event.provenance.provider != ProtocolKind::Graph)
-        .then(|| {
-            event
-                .recurrence
-                .recurrence_id
-                .as_deref()
-                .map(canonical_recurrence_id)
-        })
-        .flatten()
-}
-
-/// Keep recurrence identity in the schema's host-independent RFC 5545 form.
-/// Bifrost providers normally supply this already, but normalizing the common
-/// RFC 3339 spellings here keeps the cache key stable at the boundary.
-fn canonical_recurrence_id(value: &str) -> String {
-    // Date-only, guarded on the absence of a time part. jiff's `civil::Date`
-    // parser is Temporal-lenient and happily accepts a full datetime, taking
-    // the date and discarding the clock - so an unguarded attempt here would
-    // swallow `2026-01-02T03:04:05` and canonicalise it to `20260102`. chrono's
-    // `parse_from_str(.., "%Y-%m-%d")` rejected the trailing text instead.
-    if !value.contains('T')
-        && let Ok(date) = value.parse::<civil::Date>()
-    {
-        return date.strftime("%Y%m%d").to_string();
+    // Keep the cache's compact date and wall-clock spellings. The key is
+    // already on the series clock, even when the override moved elsewhere.
+    match event.recurrence.recurrence_id? {
+        OccurrenceKey::Date(date) => Some(date.strftime("%Y%m%d").to_string()),
+        OccurrenceKey::DateTime(wall) => Some(wall.strftime("%Y%m%dT%H%M%S").to_string()),
+        _ => None,
     }
-    // RFC 3339 with an explicit offset (`Z` included) canonicalises to the
-    // TRUE UTC instant: `2026-03-15T10:00:00+01:00` -> `20260315T090000Z`.
-    // The chrono implementation (preserved bug-for-bug through the jiff
-    // migration and fixed 2026-09-04) formatted the offset-local wall clock
-    // under a literal `Z`, minting a key that asserted the wrong instant for
-    // every non-zero offset. No stored keys needed migrating: pre-1.0 dev
-    // builds wipe and re-seed the data dir on every launch, so the corrected
-    // derivation is the only one any database has ever persisted.
-    if let Ok(timestamp) = value.parse::<Timestamp>() {
-        return timestamp.strftime("%Y%m%dT%H%M%SZ").to_string();
-    }
-    if let Ok(date_time) = value.parse::<civil::DateTime>() {
-        return date_time.strftime("%Y%m%dT%H%M%S").to_string();
-    }
-    value.to_string()
 }
 
 fn status(status: EventStatus) -> String {
@@ -389,11 +373,15 @@ pub fn to_event_row(
                     .attendees
                     .iter()
                     .map(|attendee| {
-                        serde_json::json!({
-                            "email": attendee.email,
+                        let mut value = serde_json::json!({
+                            "email": attendee.address.email(),
                             "displayName": attendee.name,
                             "responseStatus": rsvp(attendee.status),
-                        })
+                        });
+                        if attendee.address.email().is_none() {
+                            value["address"] = serde_json::json!(attendee.address.as_str());
+                        }
+                        value
                     })
                     .collect::<Vec<_>>(),
             )
@@ -415,7 +403,7 @@ pub fn to_event_row(
         organizer_email: event
             .organizer
             .as_ref()
-            .map(|organizer| organizer.email.clone()),
+            .and_then(|organizer| organizer.address.email().map(str::to_owned)),
         attendees_json,
         html_link: event.html_link.clone(),
         // Only entity tags fit the `etag` column; a JMAP type state or
@@ -445,11 +433,13 @@ pub fn to_attendees(event: &CalendarEvent) -> Vec<CalDavAttendee> {
     event
         .attendees
         .iter()
-        .map(|attendee| CalDavAttendee {
-            email: attendee.email.clone(),
-            name: attendee.name.clone(),
-            partstat: Some(rsvp(attendee.status)),
-            is_organizer: false,
+        .filter_map(|attendee| {
+            Some(CalDavAttendee {
+                email: attendee.address.email()?.to_owned(),
+                name: attendee.name.clone(),
+                partstat: Some(rsvp(attendee.status)),
+                is_organizer: false,
+            })
         })
         .collect()
 }
@@ -540,10 +530,13 @@ mod tests {
     #[test]
     fn idmap_event_dedup_key_caldav_preserves_caldav_prefix() {
         let mut event = event(ProtocolKind::CalDav, "/calendar/event.ics");
-        event.recurrence.recurrence_id = Some("20260101T000000Z".to_string());
+        event.recurrence.recurrence_id =
+            Some("2026-01-01T00:00:00".parse().expect("valid occurrence key"));
+        event.id = EventId("/calendar/event.ics#2026-01-01T00:00:00".to_string());
+        assert_eq!(event_remote_id(&event), event.id.0);
         assert_eq!(
             event_dedup_key(&event),
-            "caldav:uid@example.test::recurrence-id=20260101T000000Z"
+            "caldav:uid@example.test::recurrence-id=20260101T000000"
         );
     }
 
@@ -594,33 +587,6 @@ mod tests {
     }
 
     #[test]
-    fn idmap_recurrence_id_canonical_form_is_host_tz_independent() {
-        assert_eq!(canonical_recurrence_id("2026-01-02"), "20260102");
-        assert_eq!(
-            canonical_recurrence_id("2026-01-02T03:04:05"),
-            "20260102T030405"
-        );
-        assert_eq!(
-            canonical_recurrence_id("2026-01-02T03:04:05Z"),
-            "20260102T030405Z"
-        );
-        // An explicit offset canonicalises to the true UTC instant, never
-        // the offset-local wall clock under a false `Z`.
-        assert_eq!(
-            canonical_recurrence_id("2026-03-15T10:00:00+01:00"),
-            "20260315T090000Z"
-        );
-        assert_eq!(
-            canonical_recurrence_id("2026-03-15T10:00:00-05:30"),
-            "20260315T153000Z"
-        );
-        assert_eq!(
-            canonical_recurrence_id("20260102T030405;TZID=Europe/Oslo"),
-            "20260102T030405;TZID=Europe/Oslo"
-        );
-    }
-
-    #[test]
     fn idmap_event_time_bare_wall_clock_with_tzid_resolves_zone() {
         let time = EventTime::from_observed(
             "2026-01-02T03:04:05".to_string(),
@@ -667,7 +633,7 @@ mod tests {
     fn idmap_attendees_json_matches_legacy_shape() {
         let mut value = event(ProtocolKind::Gmail, "calendar::event");
         value.attendees.push(EventAttendee {
-            email: "attendee@example.test".to_string(),
+            address: bifrost_types::CalendarAddress::Email("attendee@example.test".to_string()),
             name: Some("Attendee".to_string()),
             role: AttendeeRole::Required,
             status: RsvpStatus::Accepted,
@@ -826,7 +792,7 @@ mod tests {
 
     #[test]
     fn idmap_input_to_event_patch_sends_all_form_fields() {
-        let patch = input_to_event_patch(&sample_input());
+        let patch = input_to_event_patch(&sample_input(), None).expect("valid edit");
         assert_eq!(patch.calendar_id, None);
         assert_eq!(patch.title, Some(Some("Launch".to_string())));
         assert_eq!(patch.description, Some(Some("desc".to_string())));
@@ -839,10 +805,21 @@ mod tests {
         // Fields the form does not edit stay `None` (patch semantics).
         assert!(patch.status.is_none());
         assert!(patch.attendees.is_none());
-        assert_eq!(
-            patch.recurrence.as_ref().and_then(|r| r.rrule.clone()),
-            Some("FREQ=WEEKLY".to_string())
+        assert!(matches!(patch.recurrence, Some(RecurrenceEdit::Rule(_))));
+        assert!(
+            input_to_event_patch(&sample_input(), Some("FREQ=WEEKLY"))
+                .expect("valid recurrence patch")
+                .recurrence
+                .is_none()
         );
+        let mut input = sample_input();
+        input.recurrence_rule = None;
+        assert!(matches!(
+            input_to_event_patch(&input, Some("FREQ=WEEKLY"))
+                .expect("valid recurrence patch")
+                .recurrence,
+            Some(RecurrenceEdit::Clear)
+        ));
     }
 
     #[test]

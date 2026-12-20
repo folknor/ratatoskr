@@ -80,6 +80,14 @@ impl ServerFilterSurface {
             .engine
             .filter_update(&account, filter, patch)
             .await
+            .map(|updated| {
+                for warning in updated.warnings() {
+                    log::warn!(
+                        "Provider stored filter update with advisory: {:?}",
+                        warning.kind
+                    );
+                }
+            })
             .map_err(ServerFilterError::Engine)
     }
 

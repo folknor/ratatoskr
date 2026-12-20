@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::column;
 use iced::{Element, Length};
 
@@ -171,5 +172,5 @@ pub(super) fn ai_tab(state: &Settings) -> Element<'_, SettingsMessage> {
         ],
     ));
 
-    col.into()
+    col._boxed()
 }

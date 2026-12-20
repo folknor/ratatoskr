@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -35,7 +36,9 @@ fn signatures_section_body<'a>(state: &'a Settings) -> RowBuilder<'a> {
         for (i, sig) in state.signatures.iter().enumerate() {
             if i > 0 {
                 col = col.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
             }
             let internal_pos = position_for(i, internal_n);
@@ -44,15 +47,18 @@ fn signatures_section_body<'a>(state: &'a Settings) -> RowBuilder<'a> {
         }
 
         if n_sigs > 0 {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
 
         let add_internal_pos = position_for(internal_n.saturating_sub(1), internal_n);
         let add_effective = compose_positions(outer_position, add_internal_pos);
         col = col.push(add_signature_button(add_effective));
 
-        col.into()
+        col._boxed()
     })
 }
 
@@ -80,7 +86,7 @@ fn add_signature_button<'a>(position: RowPosition) -> Element<'a, SettingsMessag
     .style(settings_row_style(position))
     .width(Length::Fill)
     .height(SETTINGS_ROW_HEIGHT)
-    .into()
+    ._boxed()
 }
 
 fn signature_card<'a>(
@@ -101,7 +107,8 @@ fn signature_card<'a>(
         text(&sig.name)
             .size(TEXT_LG)
             .style(text::base)
-            .width(Length::Fill),
+            .width(Length::Fill)
+            ._boxed(),
     );
 
     let mut content = row![left].spacing(SPACE_SM).align_y(Alignment::Center);
@@ -110,14 +117,16 @@ fn signature_card<'a>(
         content = content.push(
             container(text("New messages").size(TEXT_XS).style(text::secondary))
                 .padding(PAD_BADGE)
-                .style(theme::ContainerClass::KeyBadge.style()),
+                .style(theme::ContainerClass::KeyBadge.style())
+                ._boxed(),
         );
     }
     if sig.is_reply_default {
         content = content.push(
             container(text("Replies").size(TEXT_XS).style(text::secondary))
                 .padding(PAD_BADGE)
-                .style(theme::ContainerClass::KeyBadge.style()),
+                .style(theme::ContainerClass::KeyBadge.style())
+                ._boxed(),
         );
     }
 
@@ -127,7 +136,8 @@ fn signature_card<'a>(
                 .size(ICON_SM)
                 .style(theme::TextClass::Tertiary.style()),
         )
-        .align_y(Alignment::Center),
+        .align_y(Alignment::Center)
+        ._boxed(),
     );
 
     let sig_id = sig.id.clone();
@@ -142,12 +152,12 @@ fn signature_card<'a>(
     .padding(0)
     .style(settings_row_style(position))
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn signature_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref editor) = state.signature_editor else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let is_new = editor.signature_id.is_none();
@@ -176,7 +186,8 @@ pub(super) fn signature_editor_sheet(state: &Settings) -> Element<'_, SettingsMe
             .size(TEXT_SM)
             .style(theme::TextClass::Tertiary.style()),
         ]
-        .spacing(SPACE_XXS),
+        .spacing(SPACE_XXS)
+        ._boxed(),
     );
 
     col = col.push(section_untitled(vec![
@@ -246,31 +257,35 @@ pub(super) fn signature_editor_sheet(state: &Settings) -> Element<'_, SettingsMe
             btn_row = btn_row.push(
                 text("Delete this signature?")
                     .size(TEXT_LG)
-                    .style(text::danger),
+                    .style(text::danger)
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Cancel").size(TEXT_LG).style(text::base))
                     .on_press(SettingsMessage::SignatureDeleteCancelled)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Confirm").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::SignatureDeleteConfirmed(del_id))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         } else {
             btn_row = btn_row.push(
                 button(text("Delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::SignatureDelete(del_id))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         }
     }
 
-    btn_row = btn_row.push(Space::new().width(Length::Fill));
+    btn_row = btn_row.push(Space::new().width(Length::Fill)._boxed());
 
     let can_save = !editor.name.text().trim().is_empty() && !editor.account_id.is_empty();
     let mut save_btn = button(container(text("Save").size(TEXT_LG)).center_x(Length::Fill))
@@ -280,11 +295,11 @@ pub(super) fn signature_editor_sheet(state: &Settings) -> Element<'_, SettingsMe
     if can_save {
         save_btn = save_btn.on_press(SettingsMessage::SignatureEditorSave);
     }
-    btn_row = btn_row.push(save_btn);
+    btn_row = btn_row.push(save_btn._boxed());
 
-    col = col.push(btn_row);
+    col = col.push(btn_row._boxed());
 
-    col.into()
+    col._boxed()
 }
 
 fn signature_account_row<'a>(
@@ -384,5 +399,5 @@ fn signature_formatting_toolbar<'a>(
     .spacing(SPACE_XXXS)
     .align_y(Alignment::Center);
 
-    toolbar.into()
+    toolbar._boxed()
 }

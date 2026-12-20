@@ -173,6 +173,9 @@ pub(crate) fn extract_imap_part(
 fn imap_object_id(
     row: &db::db::queries_extra::AttachmentCacheInfo,
 ) -> Result<ObjectId, AttachmentByteError> {
+    if let Some(id) = &row.imap_object_id {
+        return Ok(ObjectId(id.clone()));
+    }
     let folder = row
         .imap_folder
         .as_deref()
@@ -229,6 +232,7 @@ mod tests {
             imap_folder: None,
             imap_uid: None,
             imap_uidvalidity: None,
+            imap_object_id: None,
             is_inline: false,
             text_indexed_at: None,
             extraction_status: None,

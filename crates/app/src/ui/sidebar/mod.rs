@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length, Task};
 
@@ -347,7 +348,7 @@ impl Component for Sidebar {
         // Pinned searches (only if non-empty)
         if !self.pinned_searches.is_empty() {
             scroll_content = scroll_content.push(pinned_searches_section(self));
-            scroll_content = scroll_content.push(Space::new().height(SPACE_XXS));
+            scroll_content = scroll_content.push(Space::new().height(SPACE_XXS)._boxed());
         }
 
         // Chats (between pinned searches and universal folders, only if non-empty,
@@ -357,10 +358,10 @@ impl Component for Sidebar {
                 scroll_content = scroll_content.push(widgets::section_break::<SidebarMessage>());
             }
             scroll_content = scroll_content.push(chats_section(self));
-            scroll_content = scroll_content.push(Space::new().height(SPACE_XXS));
+            scroll_content = scroll_content.push(Space::new().height(SPACE_XXS)._boxed());
         }
 
-        scroll_content = scroll_content.push(Space::new().height(SPACE_XS));
+        scroll_content = scroll_content.push(Space::new().height(SPACE_XS)._boxed());
         scroll_content = scroll_content.push(nav_items(self));
         scroll_content = scroll_content.push(widgets::section_break());
         scroll_content = scroll_content.push(smart_folders(self));
@@ -395,7 +396,7 @@ impl Component for Sidebar {
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::ContainerClass::Sidebar.style())
-        .into()
+        ._boxed()
     }
 }
 

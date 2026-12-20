@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -61,7 +62,7 @@ pub(super) fn shortcuts_tab<'a>() -> Element<'a, SettingsMessage> {
         col = col.push(section(category, rows));
     }
 
-    col.into()
+    col._boxed()
 }
 
 pub(super) fn about_tab<'a>() -> Element<'a, SettingsMessage> {
@@ -121,5 +122,5 @@ pub(super) fn about_tab<'a>() -> Element<'a, SettingsMessage> {
         )],
     ));
 
-    col.into()
+    col._boxed()
 }

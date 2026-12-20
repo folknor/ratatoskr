@@ -5,7 +5,7 @@
 //!
 //! # Public API
 //!
-//! - [`droppable()`] - wraps any element to make it draggable
+//! - [`droppable()`] - wraps any widget to make it draggable
 //! - [`zones_on_point()`] - produces a [`Task`] that finds drop zones containing a point
 //! - [`find_zones()`] - produces a [`Task`] that finds drop zones matching a custom filter
 //! - [`Droppable`] - the drag-and-drop widget wrapper
@@ -14,7 +14,7 @@
 pub mod widget;
 
 use iced_core::widget::Id;
-use iced_core::{Element, Point, Rectangle, renderer};
+use iced_core::{Point, Rectangle, Widget, renderer};
 use iced_runtime::Task;
 use iced_runtime::futures::MaybeSend;
 use iced_runtime::task::widget as operate;
@@ -23,7 +23,7 @@ use widget::operation::drop;
 
 /// Creates a new [`Droppable`] widget wrapping the given content.
 pub fn droppable<'a, Message, Theme, Renderer>(
-    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+    content: impl Widget<Message, Theme, Renderer> + 'a,
 ) -> Droppable<'a, Message, Theme, Renderer>
 where
     Message: Clone,

@@ -4,6 +4,7 @@ use cmdk::{
     CommandArgs, CommandContext, CommandId, CommandInputResolver, CommandMatch, CommandRegistry,
     InputMode, OptionItem, OptionMatch,
 };
+use iced::advanced::Widget as _;
 use iced::widget::{column, container, mouse_area, row, scrollable, text, text_input};
 use iced::{Element, Length, Task};
 
@@ -481,7 +482,7 @@ fn build_command_search_card(state: &Palette) -> Element<'_, PaletteMessage> {
         .height(Length::Fit.max(PALETTE_MAX_HEIGHT))
         .padding(SPACE_XS)
         .style(ContainerClass::PaletteCard.style())
-        .into()
+        ._boxed()
 }
 
 fn build_option_pick_card(state: &Palette) -> Element<'_, PaletteMessage> {
@@ -511,7 +512,7 @@ fn build_option_pick_card(state: &Palette) -> Element<'_, PaletteMessage> {
         .height(Length::Fit.max(PALETTE_MAX_HEIGHT))
         .padding(SPACE_XS)
         .style(ContainerClass::PaletteCard.style())
-        .into()
+        ._boxed()
 }
 
 fn build_results_column(
@@ -534,7 +535,7 @@ fn build_results_column(
         col = col.push(row_element);
     }
 
-    col.into()
+    col._boxed()
 }
 
 fn build_text_input_card(state: &Palette) -> Element<'_, PaletteMessage> {
@@ -549,7 +550,7 @@ fn build_text_input_card(state: &Palette) -> Element<'_, PaletteMessage> {
         .width(PALETTE_WIDTH)
         .padding(SPACE_XS)
         .style(ContainerClass::PaletteCard.style())
-        .into()
+        ._boxed()
 }
 
 fn build_options_column<'a>(
@@ -564,7 +565,7 @@ fn build_options_column<'a>(
         col = col.push(row_element);
     }
 
-    col.into()
+    col._boxed()
 }
 
 fn option_result_row<'a>(
@@ -586,7 +587,7 @@ fn option_result_row<'a>(
     // Path breadcrumb (right-aligned, dimmed)
     let path_display = format_option_path(&option.item.path);
     let path_element: Element<'_, PaletteMessage> = if path_display.is_empty() {
-        container("").into()
+        container("")._boxed()
     } else {
         container(
             text(path_display)
@@ -594,7 +595,7 @@ fn option_result_row<'a>(
                 .style(TextClass::Muted.style()),
         )
         .align_y(iced::Alignment::Center)
-        .into()
+        ._boxed()
     };
 
     let row_content = row![label, path_element].align_y(iced::Alignment::Center);
@@ -610,7 +611,7 @@ fn option_result_row<'a>(
             .padding([0.0, SPACE_XS])
     };
 
-    mouse_area(row_container).on_press(on_click).into()
+    mouse_area(row_container).on_press(on_click)._boxed()
 }
 
 /// Format an option's path segments as a breadcrumb string.
@@ -667,8 +668,8 @@ fn palette_result_row<'a>(
         .width(PALETTE_KEYBINDING_WIDTH)
         .align_x(iced::Alignment::End)
         .align_y(iced::Alignment::Center)
-        .into(),
-        None => container("").width(PALETTE_KEYBINDING_WIDTH).into(),
+        ._boxed(),
+        None => container("").width(PALETTE_KEYBINDING_WIDTH)._boxed(),
     };
 
     let row_content = row![category, label, keybinding].align_y(iced::Alignment::Center);
@@ -684,7 +685,7 @@ fn palette_result_row<'a>(
             .padding([0.0, SPACE_XS])
     };
 
-    mouse_area(row_container).on_press(on_click).into()
+    mouse_area(row_container).on_press(on_click)._boxed()
 }
 
 /// Keep the selected item visible in the palette results scrollable.
@@ -713,7 +714,7 @@ pub fn chord_indicator<'a, M: 'a>(chord_display: &str) -> Element<'a, M> {
         .width(Length::Fill)
         .align_x(iced::Alignment::End)
         .padding(SPACE_SM)
-        .into()
+        ._boxed()
 }
 
 /// Build snooze preset options as `OptionItem`s for the DateTime picker.

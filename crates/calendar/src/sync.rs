@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
+use bifrost_types::calendar::ViewerZone;
 use bifrost_types::{AccountFactory, AccountId, Calendar, CalendarId, EventRange, EventTime};
 use rusqlite::{Row, params};
 use service_state::WriteDbState;
@@ -164,8 +165,7 @@ async fn sync_bifrost_calendar_account(
             calendar_id,
             (now_ms - WINDOW_BACK_MS).div_euclid(1000),
             (now_ms + WINDOW_FORWARD_MS).div_euclid(1000),
-            &pulled.seen,
-            &pulled.failed,
+            pulled,
         )
         .await?;
         *mutated |= deleted > 0;
@@ -315,6 +315,7 @@ struct PullRange<'a> {
 struct PullResult {
     seen: HashSet<String>,
     failed: HashSet<String>,
+    complete_resources: HashSet<String>,
 }
 
 async fn pull_range(
@@ -325,6 +326,7 @@ async fn pull_range(
     let mut cursor = None;
     let mut seen = HashSet::new();
     let mut failed = HashSet::new();
+    let mut complete_resources = HashSet::new();
     loop {
         if range.cancellation_token.is_cancelled() {
             return Err("calendar sync cancelled".to_string());
@@ -334,6 +336,8 @@ async fn pull_range(
                 calendar_id: range.remote_calendar_id.clone(),
                 start: epoch_time(range.start),
                 end: epoch_time(range.end),
+                // Background cache windows and floating cache timestamps use UTC.
+                viewer_zone: ViewerZone::utc(),
                 page_cursor: cursor,
                 limit: None,
             })
@@ -343,6 +347,12 @@ async fn pull_range(
         let events = page.items;
         for event in &events {
             seen.insert(idmap::event_dedup_key(event));
+            if matches!(
+                event.provenance.provider,
+                bifrost_types::ProtocolKind::CalDav | bifrost_types::ProtocolKind::Jmap
+            ) {
+                complete_resources.insert(event.native_id.clone());
+            }
         }
         let changed =
             apply_event_page(range.write_db, range.account_id, range.calendar_id, events).await?;
@@ -355,7 +365,11 @@ async fn pull_range(
             break;
         }
     }
-    Ok(PullResult { seen, failed })
+    Ok(PullResult {
+        seen,
+        failed,
+        complete_resources,
+    })
 }
 
 fn epoch_time(ms: i64) -> EventTime {
@@ -412,19 +426,21 @@ async fn reconcile_window(
     calendar_id: &str,
     start: i64,
     end: i64,
-    seen: &HashSet<String>,
-    failed: &HashSet<String>,
+    pulled: PullResult,
 ) -> Result<usize, String> {
     // Empty-pull guard (O16): a successful pull that returned zero events
     // against a non-empty in-window cache is a suspected transient failure -
     // skip the delete step rather than mass-delete. `full_resync` remains the
     // intentional force-clear path.
+    let PullResult {
+        seen,
+        failed,
+        complete_resources,
+    } = pulled;
     if seen.is_empty() {
         return Ok(0);
     }
     let calendar_id = calendar_id.to_string();
-    let seen = seen.clone();
-    let failed = failed.clone();
     write_db
         .with_write(move |conn| {
             let tx = conn.transaction().map_err(|error| error.to_string())?;
@@ -437,13 +453,14 @@ async fn reconcile_window(
             let mut stmt = tx
                 .prepare(
                     "SELECT id, google_event_id, remote_event_id, start_time, end_time, \
-                            recurrence_rule, timezone FROM calendar_events \
+                            recurrence_rule, timezone, recurrence_id IS NOT NULL FROM calendar_events \
                      WHERE calendar_id = ?1 \
-                       AND (recurrence_rule IS NOT NULL OR (start_time < ?2 AND end_time > ?3))",
+                       AND (recurrence_rule IS NOT NULL OR (start_time < ?2 AND end_time > ?3) \
+                            OR (?4 AND recurrence_id IS NOT NULL))",
                 )
                 .map_err(|error| error.to_string())?;
             let candidates = stmt
-                .query_map(params![calendar_id, end, start], |row| {
+                .query_map(params![calendar_id, end, start, !complete_resources.is_empty()], |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, String>(1)?,
@@ -452,6 +469,7 @@ async fn reconcile_window(
                         row.get::<_, i64>(4)?,
                         row.get::<_, Option<String>>(5)?,
                         row.get::<_, Option<String>>(6)?,
+                        row.get::<_, bool>(7)?,
                     ))
                 })
                 .map_err(|error| error.to_string())?
@@ -459,7 +477,7 @@ async fn reconcile_window(
                 .map_err(|error| error.to_string())?;
             drop(stmt);
             let mut deleted = 0usize;
-            for (id, key, remote_event_id, start_time, end_time, recurrence_rule, timezone) in
+            for (id, key, remote_event_id, start_time, end_time, recurrence_rule, timezone, is_override) in
                 candidates
             {
                 // Preserve a row still present in the pull, and preserve a row
@@ -471,15 +489,23 @@ async fn reconcile_window(
                 if seen.contains(&key) {
                     continue;
                 }
-                if let Some(remote_event_id) = &remote_event_id
-                    && failed.contains(remote_event_id)
+                let resource = remote_event_id.as_deref().map(|id| {
+                    id.rsplit_once('#').map_or(id, |(resource, _)| resource)
+                });
+                if remote_event_id.as_ref().is_some_and(|id| failed.contains(id))
+                    || resource.is_some_and(|id| failed.contains(id))
                 {
                     continue;
                 }
                 // FORK 6 (O21): an absent recurring MASTER whose occurrences
                 // all fall outside the active window is legitimately unseen by
                 // a range pull and must be PRESERVED, not deleted.
-                if !should_delete_absent_candidate(
+                // Both providers return all overrides of an admitted resource.
+                // Retire an old cache key even when its override moved outside
+                // this window. Keep rows for resources the pull could not see.
+                let replaced_override = is_override
+                    && resource.is_some_and(|id| complete_resources.contains(id));
+                if !replaced_override && !should_delete_absent_candidate(
                     recurrence_rule.as_deref(),
                     start_time,
                     end_time,
@@ -533,8 +559,7 @@ fn should_delete_absent_candidate(
     window_end: i64,
 ) -> bool {
     let Some(rrule) = recurrence_rule else {
-        // Non-recurring: the candidate SQL guarantees window overlap already.
-        return true;
+        return start_time < window_end && end_time > window_start;
     };
     // Fast path: the master's own interval overlaps the window (it has, or is,
     // an in-window occurrence) - a real delete without expanding the rule.

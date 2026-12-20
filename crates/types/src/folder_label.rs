@@ -36,7 +36,7 @@ pub struct CategoryName(String);
 ///
 /// ```compile_fail
 /// use types::GraphGuid;
-/// let _ = GraphGuid("AAMkAD…".to_string());
+/// let _ = GraphGuid("AAMkAD...".to_string());
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]

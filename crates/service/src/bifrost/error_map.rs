@@ -196,9 +196,11 @@ mod tests {
             AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::Expired))
                 .try_build()
                 .expect("valid auth-expired error"),
-            AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::ReauthorizationRequired))
-                .try_build()
-                .expect("valid reauth-required error"),
+            AccountErrorBuilder::new(PrimaryCause::Auth(AuthCause::ReauthorizationRequired {
+                challenge: None,
+            }))
+            .try_build()
+            .expect("valid reauth-required error"),
         ] {
             let result = account_error_to_operation_result(&err);
             assert_eq!(
@@ -336,6 +338,7 @@ mod tests {
         AccountErrorBuilder::new(PrimaryCause::Request(RequestCause::NotFound {
             what: ResourceKind::Message,
             id: Some("message-1".to_string()),
+            evidence: bifrost_types::AbsenceEvidence::Unqualified,
         }))
         .try_build()
         .expect("valid provider-refused error")

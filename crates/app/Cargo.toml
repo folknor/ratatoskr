@@ -16,10 +16,7 @@ jiff.workspace = true
 thiserror.workspace = true
 
 # Crate-specific deps
-#iced = { git = "https://github.com/squidowl/iced", rev = "b201e4f", default-features = false, features = [
-#    "wgpu", "tokio", "lazy", "advanced", "canvas", "web-colors", "wayland", "x11", "image", "svg",
-#] }
-iced = { path = "/home/folk/Programs/sluggrs/repos/iced", default-features = false, features = [
+iced = { git = "https://github.com/folknor/iced", branch = "master", default-features = false, features = [
     "wgpu", "tokio", "advanced", "canvas", "web-colors", "wayland", "image", "svg",
 ] }
 dirs = "7"

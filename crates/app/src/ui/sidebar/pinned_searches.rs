@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -21,7 +22,7 @@ pub(super) fn pinned_searches_section(sidebar: &Sidebar) -> Element<'_, SidebarM
         ));
     }
 
-    col.into()
+    col._boxed()
 }
 
 /// Whether a pinned search's results are stale (> 1 hour old).
@@ -60,9 +61,10 @@ fn pinned_search_card<'a>(
     meta_row = meta_row.push(
         text("•")
             .size(TEXT_XS)
-            .style(theme::TextClass::Muted.style()),
+            .style(theme::TextClass::Muted.style())
+            ._boxed(),
     );
-    meta_row = meta_row.push(text(scope_label).size(TEXT_SM).style(date_style));
+    meta_row = meta_row.push(text(scope_label).size(TEXT_SM).style(date_style)._boxed());
 
     let text_col = column![
         text(query_display)
@@ -88,7 +90,7 @@ fn pinned_search_card<'a>(
     .padding(SPACE_XXXS)
     .style(theme::ButtonClass::BareIcon.style());
 
-    actions = actions.push(dismiss_btn);
+    actions = actions.push(dismiss_btn._boxed());
 
     // Show refresh button when stale
     if stale {
@@ -104,7 +106,7 @@ fn pinned_search_card<'a>(
         .padding(SPACE_XXXS)
         .style(theme::ButtonClass::BareIcon.style());
 
-        actions = actions.push(refresh_btn);
+        actions = actions.push(refresh_btn._boxed());
     }
 
     let content = row![text_col, actions]
@@ -116,7 +118,7 @@ fn pinned_search_card<'a>(
         .padding(0)
         .style(theme::ButtonClass::PinnedSearch { active }.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn pinned_search_scope_label(sidebar: &Sidebar, ps: &PinnedSearch) -> String {

@@ -16,7 +16,7 @@ use iced::advanced::{Layout, Shell, Widget};
 use iced::keyboard;
 use iced::mouse;
 use iced::widget::text_input::{self, TextInput};
-use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
+use iced::{Event, Length, Rectangle, Size, Theme, Vector};
 
 // ── Public constructor ──────────────────────────────────
 
@@ -45,7 +45,7 @@ where
 /// Built with [`undoable_text_input()`], then configured with the same
 /// builder methods as [`TextInput`] plus `.on_undo()` / `.on_redo()`.
 ///
-/// Call `.into()` to convert to an `Element` for use in a `view()`.
+/// Call `._boxed()` to convert to an `Element` for use in a `view()`.
 pub struct UndoableTextInput<'a, Message> {
     inner: TextInput<'a, Message>,
     on_undo: Option<Message>,
@@ -86,6 +86,7 @@ impl<'a, Message: Clone + 'a> UndoableTextInput<'a, Message> {
     }
 
     /// Sets the `on_paste` callback.
+    #[expect(dead_code, reason = "keeps the TextInput builder API available")]
     pub fn on_paste(mut self, f: impl Fn(String) -> Message + 'a) -> Self {
         self.inner = self.inner.on_paste(f);
         self
@@ -98,6 +99,7 @@ impl<'a, Message: Clone + 'a> UndoableTextInput<'a, Message> {
     }
 
     /// Sets the font.
+    #[expect(dead_code, reason = "keeps the TextInput builder API available")]
     pub fn font(mut self, font: iced::Font) -> Self {
         self.inner = self.inner.font(font);
         self
@@ -122,6 +124,7 @@ impl<'a, Message: Clone + 'a> UndoableTextInput<'a, Message> {
     }
 
     /// Sets the line height.
+    #[expect(dead_code, reason = "keeps the TextInput builder API available")]
     pub fn line_height(mut self, line_height: impl Into<iced::widget::text::LineHeight>) -> Self {
         self.inner = self.inner.line_height(line_height);
         self
@@ -137,29 +140,7 @@ impl<'a, Message: Clone + 'a> UndoableTextInput<'a, Message> {
     }
 }
 
-// ── Into<Element> (builder → widget conversion) ─────────
-
-impl<'a, Message: Clone + 'a> From<UndoableTextInput<'a, Message>> for Element<'a, Message> {
-    fn from(builder: UndoableTextInput<'a, Message>) -> Self {
-        let wrapper = UndoableWrapper {
-            inner: Element::new(builder.inner),
-            on_undo: builder.on_undo,
-            on_redo: builder.on_redo,
-        };
-        Element::new(wrapper)
-    }
-}
-
-// ── Internal wrapper widget ─────────────────────────────
-
-/// The actual `Widget` implementation. Holds the inner `TextInput`
-/// as an `Element` (type-erased) so we can delegate all trait methods
-/// without running into lifetime-invariance issues on `TextInput<'a>`.
-struct UndoableWrapper<'a, Message> {
-    inner: Element<'a, Message>,
-    on_undo: Option<Message>,
-    on_redo: Option<Message>,
-}
+impl<Message> iced::advanced::widget::Meta for UndoableTextInput<'_, Message> {}
 
 /// Tracks whether the inner text input is focused so we only
 /// intercept undo/redo keys when appropriate.
@@ -169,7 +150,7 @@ struct WrapperState {
 }
 
 impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
-    for UndoableWrapper<'a, Message>
+    for UndoableTextInput<'a, Message>
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<WrapperState>()
@@ -180,17 +161,15 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
     }
 
     fn diff(&mut self, tree: &mut Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.inner));
+        tree.diff_children::<Message, Theme, iced::Renderer>(std::slice::from_mut(&mut self.inner));
     }
 
     fn size(&self) -> Size<Length> {
-        self.inner.as_widget().size()
+        Widget::<Message, Theme, iced::Renderer>::size(&self.inner)
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &iced::Renderer, limits: &layout::Limits) {
-        self.inner
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits);
+        self.inner.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
 
@@ -202,13 +181,8 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
         renderer: &iced::Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.inner.as_widget_mut().operate(
-            &mut tree.children[0],
-            layout,
-            viewport,
-            renderer,
-            operation,
-        );
+        self.inner
+            .operate(&mut tree.children[0], layout, viewport, renderer, operation);
     }
 
     fn update(
@@ -232,13 +206,8 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
         viewport: &Rectangle,
         renderer: &iced::Renderer,
     ) -> mouse::Interaction {
-        self.inner.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
+        self.inner
+            .mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer)
     }
 
     fn draw(
@@ -251,7 +220,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.inner.as_widget().draw(
+        self.inner.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -271,7 +240,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
         translation: Vector,
         window: Size,
     ) -> Vec<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
-        self.inner.as_widget_mut().overlay(
+        self.inner.overlay(
             &mut tree.children[0],
             layout,
             renderer,
@@ -282,7 +251,7 @@ impl<'a, Message: Clone + 'a> Widget<Message, Theme, iced::Renderer>
     }
 }
 
-impl<Message: Clone> UndoableWrapper<'_, Message> {
+impl<Message: Clone> UndoableTextInput<'_, Message> {
     /// Core update logic, split out to keep `update()` under the line limit.
     // TODO(refactor): pass an UpdateCtx struct in place of the eight individual args.
     #[allow(clippy::too_many_arguments)]
@@ -326,7 +295,7 @@ impl<Message: Clone> UndoableWrapper<'_, Message> {
         }
 
         // Forward everything else to the inner TextInput.
-        self.inner.as_widget_mut().update(
+        self.inner.update(
             &mut tree.children[0],
             event,
             layout,
@@ -377,7 +346,7 @@ mod tests {
 
     #[test]
     fn builder_compiles() {
-        let _: Element<'_, Msg> = undoable_text_input("placeholder", "value")
+        let _: iced::Element<'_, Msg> = undoable_text_input("placeholder", "value")
             .on_input(Msg::Input)
             .on_submit(Msg::Undo)
             .on_undo(Msg::Undo)
@@ -385,7 +354,7 @@ mod tests {
             .width(Length::Fill)
             .size(14.0)
             .padding(4.0)
-            .into();
+            ._boxed();
     }
 
     fn make_key_event(
@@ -404,15 +373,10 @@ mod tests {
         })
     }
 
-    fn make_wrapper<'a>() -> UndoableWrapper<'a, Msg> {
-        let builder: UndoableTextInput<'a, Msg> = undoable_text_input("", "")
+    fn make_wrapper<'a>() -> UndoableTextInput<'a, Msg> {
+        undoable_text_input("", "")
             .on_undo(Msg::Undo)
-            .on_redo(Msg::Redo);
-        UndoableWrapper {
-            inner: Element::new(builder.inner),
-            on_undo: builder.on_undo,
-            on_redo: builder.on_redo,
-        }
+            .on_redo(Msg::Redo)
     }
 
     #[test]
@@ -442,12 +406,7 @@ mod tests {
 
     #[test]
     fn no_callbacks_returns_none() {
-        let builder: UndoableTextInput<'_, Msg> = undoable_text_input("", "");
-        let w = UndoableWrapper {
-            inner: Element::new(builder.inner),
-            on_undo: None,
-            on_redo: None,
-        };
+        let w: UndoableTextInput<'_, Msg> = undoable_text_input("", "");
         let event = make_key_event("z", keyboard::key::Code::KeyZ, keyboard::Modifiers::CTRL);
         assert_eq!(w.check_undo_redo(&event), None);
     }

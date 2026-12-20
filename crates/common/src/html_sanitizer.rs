@@ -66,7 +66,7 @@ impl RemoteImagePolicy {
 /// Inline `<style>` blocks into element `style=` attributes so that styles
 /// survive later sanitisation passes that strip `<style>` tags.
 fn inline_css(html: &str) -> String {
-    let inliner = css_inline::CSSInliner::options().build();
+    let inliner = css_inline::CssInliner::options().build();
 
     match inliner.inline(html) {
         Ok(result) => result,

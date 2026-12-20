@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text, text_input};
 use iced::{Alignment, Element, Length};
 use rte::rich_text_editor;
@@ -66,9 +67,9 @@ pub fn view_compose_window<'a>(
                 window_id,
                 PopOutMessage::Compose(ComposeMessage::DismissContextMenu),
             ))
-            .into()
+            ._boxed()
     } else {
-        base.into()
+        base._boxed()
     };
 
     if state.discard_confirm_open {
@@ -121,7 +122,8 @@ fn compose_header<'a>(
                 Space::new().width(COMPOSE_LABEL_WIDTH),
                 text(err).size(TEXT_SM).style(text::danger),
             ]
-            .spacing(SPACE_XS),
+            .spacing(SPACE_XS)
+            ._boxed(),
         );
     }
 
@@ -156,20 +158,21 @@ fn compose_header<'a>(
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center);
-    fields = fields.push(subject_row);
+    fields = fields.push(subject_row._boxed());
 
     if let Some(ref status) = state.status {
         fields = fields.push(
             text(status.as_str())
                 .size(TEXT_SM)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
 
     container(fields)
         .padding(PAD_CONTENT)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn build_from_row<'a>(
@@ -200,7 +203,8 @@ fn build_from_row<'a>(
                     window_id,
                     PopOutMessage::Compose(ComposeMessage::ShowCc),
                 ))
-                .padding(PAD_INPUT),
+                .padding(PAD_INPUT)
+                ._boxed(),
         );
     }
     if !state.show_bcc {
@@ -211,11 +215,12 @@ fn build_from_row<'a>(
                     window_id,
                     PopOutMessage::Compose(ComposeMessage::ShowBcc),
                 ))
-                .padding(PAD_INPUT),
+                .padding(PAD_INPUT)
+                ._boxed(),
         );
     }
 
-    from_row.into()
+    from_row._boxed()
 }
 
 /// Build the From-account dropdown trigger plus its popover menu.
@@ -277,7 +282,7 @@ fn from_account_picker<'a>(
         .style(theme::ButtonClass::BareIcon.style());
 
     if !state.from_dropdown_open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let selected_id = state.from_account.as_ref().map(|a| a.id.clone());
@@ -323,7 +328,7 @@ fn from_account_picker<'a>(
             }
             .style(),
         );
-        items = items.push(item);
+        items = items.push(item._boxed());
     }
 
     let menu = container(items)
@@ -337,7 +342,7 @@ fn from_account_picker<'a>(
             window_id,
             PopOutMessage::Compose(ComposeMessage::ToggleFromDropdown),
         ))
-        .into()
+        ._boxed()
 }
 
 fn build_to_row<'a>(window_id: iced::window::Id, state: &'a ComposeState) -> Element<'a, Message> {
@@ -417,7 +422,7 @@ fn build_recipient_row_inner<'a>(
     if let Some(dropdown) = autocomplete_dropdown {
         overlay = overlay.popup(dropdown);
     }
-    let field: Element<'a, Message> = overlay.into();
+    let field: Element<'a, Message> = overlay._boxed();
 
     row![
         container(
@@ -432,7 +437,7 @@ fn build_recipient_row_inner<'a>(
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center)
-    .into()
+    ._boxed()
 }
 
 fn formatting_toolbar<'a>(
@@ -461,7 +466,7 @@ fn formatting_toolbar<'a>(
     container(toolbar)
         .padding(PAD_TOOLBAR)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 /// The emoji-picker toolbar button. Anchored as an overlay so the picker
@@ -481,7 +486,7 @@ fn emoji_toolbar_button<'a>(
         .style(theme::ButtonClass::BareIcon.style());
 
     if !state.emoji_picker_open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let picker = crate::ui::widgets::emoji_picker(
@@ -513,7 +518,7 @@ fn emoji_toolbar_button<'a>(
             window_id,
             PopOutMessage::Compose(ComposeMessage::ToggleEmojiPicker),
         ))
-        .into()
+        ._boxed()
 }
 
 fn compose_body<'a>(window_id: iced::window::Id, state: &'a ComposeState) -> Element<'a, Message> {
@@ -542,7 +547,7 @@ fn compose_body<'a>(window_id: iced::window::Id, state: &'a ComposeState) -> Ele
             bottom: 0.0,
             left: SPACE_SM,
         })
-        .into()
+        ._boxed()
 }
 
 fn compose_footer<'a>(
@@ -626,5 +631,5 @@ fn compose_footer<'a>(
             left: PAD_CONTENT.left - PAD_BUTTON.left,
         })
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }

@@ -189,6 +189,7 @@ fn message_attachment(blob: &InputBlob) -> MessageAttachment {
 fn build_message(input: &InputMessage) -> (Message, Vec<u8>) {
     let raw = input.raw_lines.join("\r\n").into_bytes();
     let message = Message {
+        draft_parts: Vec::new(),
         id: ObjectId(input.id.clone()),
         thread_id: Some(ThreadId(input.thread_id.clone())),
         from: vec![to_address(&input.from)],
@@ -1184,6 +1185,7 @@ fn inbox_like(native: &str) -> bifrost_types::MembershipScope {
 
 fn basic_message(id: &str, thread_id: &str, subject: &str) -> Message {
     Message {
+        draft_parts: Vec::new(),
         id: ObjectId(id.to_string()),
         thread_id: Some(ThreadId(thread_id.to_string())),
         from: vec![Address {
@@ -1228,6 +1230,7 @@ fn basic_imap_message(account: &AccountId, id: &str, subject: &str) -> Message {
 /// the production hydrate takes (`build_consumer_row` re-parses the raw).
 fn gmail_message_with_raw(id: &str) -> Message {
     Message {
+        draft_parts: Vec::new(),
         id: ObjectId(id.to_string()),
         thread_id: Some(ThreadId(format!("{id}-thread"))),
         from: vec![Address {

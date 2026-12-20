@@ -218,6 +218,7 @@ CREATE TABLE IF NOT EXISTS messages (
     imap_uid INTEGER,
     imap_folder TEXT,
     imap_uidvalidity INTEGER,
+    imap_object_id TEXT,
     mdn_requested INTEGER NOT NULL DEFAULT 0,
     is_reaction INTEGER NOT NULL DEFAULT 0,
     mdn_sent INTEGER NOT NULL DEFAULT 0,

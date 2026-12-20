@@ -179,6 +179,13 @@ async fn refresh_oauth_token_typed(
 
     let status = response.status();
     let headers = response.headers().clone();
+    let retry_after = FinalResponse::received(
+        status,
+        headers.clone(),
+        Bytes::new(),
+        tokio::time::Instant::now(),
+    )
+    .retry_after;
     if !status.is_success() {
         let body = response
             .bytes()
@@ -191,8 +198,10 @@ async fn refresh_oauth_token_typed(
         {
             return Err(Error::AuthLost {
                 transmission_state: None,
+                claims: None,
                 final_response: Some(FinalResponse {
                     status,
+                    retry_after,
                     headers,
                     body,
                 }),
@@ -200,6 +209,7 @@ async fn refresh_oauth_token_typed(
         }
         return Err(Error::Status {
             code: status,
+            retry_after,
             body,
             headers,
         });

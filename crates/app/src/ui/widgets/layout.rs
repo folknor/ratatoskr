@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, rule, text};
 use iced::{Alignment, Element, Length};
 
@@ -10,17 +11,19 @@ use crate::ui::layout::{
 };
 use crate::ui::theme;
 
-pub fn leading_slot<'a, M: 'a>(content: impl Into<Element<'a, M>>, size: f32) -> Element<'a, M> {
+pub fn leading_slot<'a, M: 'a>(
+    content: impl iced::Widget<M> + 'a,
+    size: f32,
+) -> impl iced::Widget<M> + 'a {
     container(content)
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
         .center(Length::Shrink)
-        .into()
 }
 
 pub fn count_badge<'a, M: 'a>(count: i64) -> Element<'a, M> {
     if count == 0 {
-        return Space::new().width(0).height(0).into();
+        return Space::new().width(0).height(0)._boxed();
     }
     let label = if count > 999 {
         "999+".to_string()
@@ -30,13 +33,13 @@ pub fn count_badge<'a, M: 'a>(count: i64) -> Element<'a, M> {
     container(text(label).size(TEXT_XS).style(text::secondary))
         .padding(PAD_BADGE)
         .style(theme::ContainerClass::Badge.style())
-        .into()
+        ._boxed()
 }
 
 pub fn divider<'a, M: 'a>() -> Element<'a, M> {
     rule::horizontal(1)
         .style(theme::RuleClass::Divider.style())
-        .into()
+        ._boxed()
 }
 
 pub fn section_break<'a, M: 'a>() -> Element<'a, M> {
@@ -45,7 +48,7 @@ pub fn section_break<'a, M: 'a>() -> Element<'a, M> {
         divider(),
         Space::new().height(SPACE_XXS),
     ]
-    .into()
+    ._boxed()
 }
 
 pub fn collapsible_section<'a, M: Clone + 'a>(
@@ -91,7 +94,7 @@ pub fn collapsible_section<'a, M: Clone + 'a>(
         }
     }
 
-    col.into()
+    col._boxed()
 }
 
 pub fn empty_placeholder<'a, M: 'a>(title: &'a str, subtitle: &'a str) -> Element<'a, M> {
@@ -111,10 +114,10 @@ pub fn empty_placeholder<'a, M: 'a>(title: &'a str, subtitle: &'a str) -> Elemen
     .center_y(Length::Fill)
     .width(Length::Fill)
     .height(Length::Fill)
-    .into()
+    ._boxed()
 }
 
-pub fn section_header<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
+pub fn section_header<'a, M: 'a>(label: &'a str) -> impl iced::Widget<M> + 'a {
     container(
         text(label)
             .size(TEXT_XS)
@@ -122,10 +125,9 @@ pub fn section_header<'a, M: 'a>(label: &'a str) -> Element<'a, M> {
     )
     .padding(PAD_SECTION_HEADER)
     .width(Length::Fill)
-    .into()
 }
 
-pub fn stat_row<'a, M: 'a>(label: &'a str, value: &'a str) -> Element<'a, M> {
+pub fn stat_row<'a, M: 'a>(label: &'a str, value: &'a str) -> impl iced::Widget<M> + 'a {
     container(
         row![
             text(label)
@@ -138,5 +140,4 @@ pub fn stat_row<'a, M: 'a>(label: &'a str, value: &'a str) -> Element<'a, M> {
     )
     .padding(PAD_STAT_ROW)
     .width(Length::Fill)
-    .into()
 }

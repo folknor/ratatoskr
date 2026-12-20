@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, container, image, row, text};
 use iced::{Element, Length, Padding};
 
@@ -131,14 +132,14 @@ pub fn render_cached_html<'a, M: Clone + 'a>(
             text(display.to_string())
                 .size(TEXT_LG)
                 .style(text::secondary)
-                .into()
+                ._boxed()
         }
         CachedHtmlBodyKind::Empty => {
             let display = fallback_text.unwrap_or("(empty message)");
             text(display.to_string())
                 .size(TEXT_LG)
                 .style(text::secondary)
-                .into()
+                ._boxed()
         }
         CachedHtmlBodyKind::Blocks(blocks) => {
             let on_link: std::rc::Rc<dyn Fn(String) -> M + 'a> = std::rc::Rc::new(on_link_click);
@@ -150,7 +151,7 @@ pub fn render_cached_html<'a, M: Clone + 'a>(
                     inline_images,
                 ));
             }
-            col.into()
+            col._boxed()
         }
     }
 }
@@ -170,7 +171,7 @@ pub fn render_html<'a, M: Clone + 'a>(
         return text(display.to_string())
             .size(TEXT_LG)
             .style(text::secondary)
-            .into();
+            ._boxed();
     }
 
     let blocks = parse_html_to_blocks(html);
@@ -179,7 +180,7 @@ pub fn render_html<'a, M: Clone + 'a>(
         return text(display.to_string())
             .size(TEXT_LG)
             .style(text::secondary)
-            .into();
+            ._boxed();
     }
 
     let on_link: std::rc::Rc<dyn Fn(String) -> M + 'a> = std::rc::Rc::new(on_link_click);
@@ -191,7 +192,7 @@ pub fn render_html<'a, M: Clone + 'a>(
             inline_images,
         ));
     }
-    col.into()
+    col._boxed()
 }
 
 // ── Block model ─────────────────────────────────────────
@@ -273,7 +274,7 @@ fn render_spans<'a, M: Clone + 'a>(
         return text(content.clone())
             .size(TEXT_LG)
             .style(text::secondary)
-            .into();
+            ._boxed();
     }
 
     let on_click = std::rc::Rc::clone(on_link_click);
@@ -300,7 +301,7 @@ fn render_spans<'a, M: Clone + 'a>(
     iced::widget::rich_text(iced_spans)
         .size(TEXT_LG)
         .on_link_click(move |url: String| (on_click)(url))
-        .into()
+        ._boxed()
 }
 
 fn make_span<'a>(
@@ -338,7 +339,7 @@ fn render_block_ref<'a, M: Clone + 'a>(
                 .size(size)
                 .font(crate::font::text_semibold())
                 .style(text::base)
-                .into()
+                ._boxed()
         }
         Block::Preformatted(txt) => container(
             text(txt.clone())
@@ -349,7 +350,7 @@ fn render_block_ref<'a, M: Clone + 'a>(
         .padding(PAD_CARD)
         .style(theme::ContainerClass::Elevated.style())
         .width(Length::Fill)
-        .into(),
+        ._boxed(),
         Block::Blockquote(txt) => container(
             text(txt.clone())
                 .size(TEXT_LG)
@@ -363,7 +364,7 @@ fn render_block_ref<'a, M: Clone + 'a>(
         })
         .style(theme::ContainerClass::Elevated.style())
         .width(Length::Fill)
-        .into(),
+        ._boxed(),
         Block::ListItem { prefix, content } => row![
             container(
                 text(prefix.clone())
@@ -374,8 +375,8 @@ fn render_block_ref<'a, M: Clone + 'a>(
         ]
         .push(render_spans(content, &on_link_click))
         .spacing(SPACE_XXS)
-        .into(),
-        Block::HorizontalRule => iced::widget::rule::horizontal(1).into(),
+        ._boxed(),
+        Block::HorizontalRule => iced::widget::rule::horizontal(1)._boxed(),
         Block::InlineImage { cid, alt } => render_cid_image(cid, alt, inline_images),
     }
 }
@@ -401,15 +402,15 @@ fn render_cid_image<'a, M: 'a>(
         image(data.clone())
             .content_fit(iced::ContentFit::ScaleDown)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     } else if !alt.is_empty() {
         text(format!("[{alt}]"))
             .size(TEXT_LG)
             .style(text::secondary)
-            .into()
+            ._boxed()
     } else {
         // No image data and no alt text - render nothing.
-        Space::new().width(0).height(0).into()
+        Space::new().width(0).height(0)._boxed()
     }
 }
 

@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -36,7 +37,8 @@ pub(super) fn pinned_public_folders_section(sidebar: &Sidebar) -> Element<'_, Si
                 row_content = row_content.push(
                     text(format!("{count}"))
                         .size(TEXT_XS)
-                        .style(text::secondary),
+                        .style(text::secondary)
+                        ._boxed(),
                 );
             }
 
@@ -58,7 +60,7 @@ pub(super) fn pinned_public_folders_section(sidebar: &Sidebar) -> Element<'_, Si
             .padding(0)
             .width(Length::Fill)
             .style(style)
-            .into()
+            ._boxed()
         })
         .collect();
 
@@ -68,5 +70,5 @@ pub(super) fn pinned_public_folders_section(sidebar: &Sidebar) -> Element<'_, Si
     for item in items {
         col = col.push(item);
     }
-    col.into()
+    col._boxed()
 }

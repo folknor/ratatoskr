@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -37,7 +38,7 @@ pub fn calendar_layout(state: &CalendarState) -> Element<'_, CalendarMessage> {
                             "EventEditor modal without editing workflow: {other:?}"
                         );
                         log::error!("EventEditor modal without editing workflow state");
-                        return container(text("")).into();
+                        return container(text(""))._boxed();
                     }
                 };
                 event_editor_card(draft, is_creating, &state.calendars)
@@ -54,11 +55,11 @@ pub fn calendar_layout(state: &CalendarState) -> Element<'_, CalendarMessage> {
     } else if let Some(popover) = &state.active_popover {
         match popover {
             CalendarPopover::EventDetail { event } => {
-                popover_stack(base.into(), event_detail_popover(event))
+                popover_stack(base._boxed(), event_detail_popover(event))
             }
         }
     } else {
-        base.into()
+        base._boxed()
     }
 }
 
@@ -81,7 +82,7 @@ fn popover_stack<'a>(
     .align_y(Alignment::Center)
     .padding(iced::Padding::from([SPACE_LG, SPACE_LG]));
 
-    iced::widget::stack![base, backdrop, positioned].into()
+    iced::widget::stack![base, backdrop, positioned]._boxed()
 }
 
 /// Calendar main content area: dispatches to the appropriate view.
@@ -102,7 +103,7 @@ fn calendar_main_month(state: &CalendarState) -> Element<'_, CalendarMessage> {
     .width(Length::Fill)
     .height(Length::Fill)
     .style(theme::ContainerClass::Content.style())
-    .into()
+    ._boxed()
 }
 
 /// Day / Work Week / Week time grid main content area.
@@ -115,5 +116,5 @@ fn calendar_main_time_grid(state: &CalendarState) -> Element<'_, CalendarMessage
     .width(Length::Fill)
     .height(Length::Fill)
     .style(theme::ContainerClass::Content.style())
-    .into()
+    ._boxed()
 }

@@ -82,7 +82,7 @@ mod tests {
             addresses: vec![],
             notes: None,
             photo_url: None,
-            photo: None,
+            photo: Default::default(),
         }
     }
     #[test]

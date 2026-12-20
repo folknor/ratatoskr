@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -14,7 +15,7 @@ pub(super) fn composing_tab(state: &Settings) -> Element<'_, SettingsMessage> {
 
     col = col.push(super::signatures::signature_list_section(state));
 
-    col.into()
+    col._boxed()
 }
 
 pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage> {
@@ -50,7 +51,7 @@ pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage
                         .on_press(SettingsMessage::ToggleNotifyCategory((*cat).to_string()))
                         .padding(PAD_ICON_BTN)
                         .style(theme::ButtonClass::Chip { active }.style())
-                        .into()
+                        ._boxed()
                 })
                 .collect();
         let chips_row = iced::widget::row(chips)
@@ -70,7 +71,8 @@ pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage
                     .style(theme::TextClass::Tertiary.style()),
             )
             .padding(PAD_SETTINGS_ROW)
-            .width(Length::Fill),
+            .width(Length::Fill)
+            ._boxed(),
         );
 
         for email in &state.vip_senders {
@@ -88,7 +90,8 @@ pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage
                     .align_y(Alignment::Center),
                 )
                 .padding(PAD_SETTINGS_ROW)
-                .width(Length::Fill),
+                .width(Length::Fill)
+                ._boxed(),
             );
         }
 
@@ -113,11 +116,12 @@ pub(super) fn notifications_tab(state: &Settings) -> Element<'_, SettingsMessage
                 .align_y(Alignment::Center),
             )
             .padding(PAD_SETTINGS_ROW)
-            .width(Length::Fill),
+            .width(Length::Fill)
+            ._boxed(),
         );
 
         col = col.push(section("VIP Senders", vec![static_row(vip_col)]));
     }
 
-    col.into()
+    col._boxed()
 }

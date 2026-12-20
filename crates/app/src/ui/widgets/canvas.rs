@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{Canvas, button, canvas, container};
 use iced::{Color, Element, Rectangle, Renderer, Theme, mouse};
 
@@ -110,13 +111,13 @@ pub fn theme_preview<'a, M: Clone + 'a>(
     if selected {
         container(container(preview_canvas).padding(total_inset))
             .style(theme::ContainerClass::ThemeSelectedRing.style())
-            .into()
+            ._boxed()
     } else {
         button(container(preview_canvas).padding(total_inset))
             .on_press(on_press)
             .padding(0)
             .style(theme::ButtonClass::BareTransparent.style())
-            .into()
+            ._boxed()
     }
 }
 
@@ -131,7 +132,7 @@ pub fn spinner<'a, M: 'a>(size: f32) -> Element<'a, M> {
     })
     .width(size)
     .height(size)
-    .into()
+    ._boxed()
 }
 
 struct SpinnerPainter {

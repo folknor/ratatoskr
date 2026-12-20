@@ -1,4 +1,5 @@
 use iced::Element;
+use iced::advanced::Widget as _;
 use iced::widget::mouse_area;
 
 use crate::ui::label_paint::LabelPaint;
@@ -53,7 +54,7 @@ pub(super) fn labels_section(sidebar: &Sidebar) -> Element<'_, SidebarMessage> {
             let query_prefix = build_search_here_prefix(&folder.name, sidebar);
             mouse_area(item)
                 .on_right_press(SidebarMessage::SearchHere(query_prefix))
-                .into()
+                ._boxed()
         })
         .collect();
 

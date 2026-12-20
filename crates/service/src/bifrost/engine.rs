@@ -17,7 +17,7 @@ impl BifrostSyncEngine {
         bandwidth: Option<Arc<BandwidthMeter>>,
     ) -> Result<Self, Error> {
         let checkpoint_handle = Arc::new(checkpoints.clone());
-        let mut builder = SyncEngine::builder().checkpoints(checkpoint_handle);
+        let mut builder = SyncEngine::builder(checkpoint_handle);
         if let Some(meter) = bandwidth {
             builder = builder.with_bandwidth_meter(meter);
         }

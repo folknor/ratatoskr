@@ -76,7 +76,7 @@ use super::error_map;
 /// and the harness inject a bare broadcast receiver, which has no engine to
 /// recover against. Both are driven by the same loop, so they share one `recv`.
 enum ChangeStream {
-    Engine(bifrost_sync::ChangesReceiver),
+    Engine(Box<bifrost_sync::ChangesReceiver>),
     Injected(broadcast::Receiver<bifrost_sync::MultiplexerEvent>),
 }
 
@@ -225,7 +225,10 @@ pub struct ChangeStreamConsumer {
     account_id: AccountId,
     provider: BifrostProviderKind,
     stores: BifrostConsumerStores,
-    checkpoint_store: Option<Arc<SqliteCheckpointStore>>,
+    checkpoint_store: Option<(
+        Arc<SqliteCheckpointStore>,
+        bifrost_sync::cursor::AttachmentFence,
+    )>,
     hook_registry: Option<Arc<ConsumerHookRegistry>>,
     folder_map: HashMap<String, FolderKind>,
     containers: Option<Arc<ContainerIndex>>,
@@ -334,8 +337,12 @@ impl ChangeStreamConsumer {
     }
 
     #[must_use]
-    pub fn with_checkpoint_store(mut self, checkpoint_store: Arc<SqliteCheckpointStore>) -> Self {
-        self.checkpoint_store = Some(checkpoint_store);
+    pub fn with_checkpoint_store(
+        mut self,
+        checkpoint_store: Arc<SqliteCheckpointStore>,
+        fence: bifrost_sync::cursor::AttachmentFence,
+    ) -> Self {
+        self.checkpoint_store = Some((checkpoint_store, fence));
         self
     }
 
@@ -359,7 +366,9 @@ impl ChangeStreamConsumer {
 
     pub async fn drive_to_caught_up(&mut self) -> Result<ConsumerDriveReport, Error> {
         let mut report = ConsumerDriveReport::default();
-        let mut rx = ChangeStream::Engine(self.engine.account_changes_stream(&self.account_id)?);
+        let mut rx = ChangeStream::Engine(Box::new(
+            self.engine.account_changes_stream(&self.account_id)?,
+        ));
         self.drive_receiver(&mut rx, &mut report).await?;
         Ok(report)
     }
@@ -373,7 +382,9 @@ impl ChangeStreamConsumer {
         Fut: Future<Output = ()>,
     {
         self.drive_resident_loop(
-            ChangeStream::Engine(self.engine.account_changes_stream(&self.account_id)?),
+            ChangeStream::Engine(Box::new(
+                self.engine.account_changes_stream(&self.account_id)?,
+            )),
             &mut on_caught_up,
             None,
         )
@@ -651,6 +662,18 @@ impl ChangeStreamConsumer {
         let scope = cursor_scope(&event.scope);
         match &*event.event {
             SyncEvent::Batch(batch) => {
+                if let Some(bifrost_types::Change::Rebaseline(marker)) = batch.items.first() {
+                    // These pages are provisional until a complete sweep is committed.
+                    // Preserve the engine's recovery demand until the consumer supports
+                    // staging that sweep and its removals.
+                    if matches!(
+                        marker,
+                        bifrost_types::Rebaseline::End { complete: true, .. }
+                    ) {
+                        log::warn!("Leaving Bifrost rebaseline demand outstanding for {scope:?}");
+                    }
+                    return Ok(false);
+                }
                 let attribution = self.resolve_attribution(&scope).await;
                 let unknown_attribution = attribution.is_none();
                 let mut hydrated = if attribution.is_some() && self.is_mail_scope(&scope) {
@@ -730,6 +753,20 @@ impl ChangeStreamConsumer {
                     &attribution,
                     &hydrated.rows,
                     &hydrated.deleted_ids,
+                    (self.provider == BifrostProviderKind::Imap && self.checkpoint_store.is_none())
+                        .then(|| write::ImapAuthority {
+                            engine: Arc::clone(&self.engine),
+                            announcements: batch
+                                .items
+                                .iter()
+                                .filter_map(|change| match change {
+                                    bifrost_types::Change::MembershipGeneration(generation) => {
+                                        Some(generation.clone())
+                                    }
+                                    _ => None,
+                                })
+                                .collect(),
+                        }),
                 )
                 .await
                 .map_err(|error| Error::Other(format!("bifrost persist: {error}")))?;
@@ -774,9 +811,10 @@ impl ChangeStreamConsumer {
                             checkpoint,
                             event.ack_token().cloned(),
                         ));
-                    } else {
-                        self.ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
-                            .await?;
+                    } else if self
+                        .ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
+                        .await?
+                    {
                         post_persist::prune_marker_window(
                             &self.stores.db,
                             &self.account_id.0,
@@ -816,28 +854,10 @@ impl ChangeStreamConsumer {
             SyncEvent::Done(checkpoint) => {
                 if let Some(checkpoint) = checkpoint.clone() {
                     if self.provider == BifrostProviderKind::Imap {
-                        // IMAP-only: synthesize a durable Backfill COMPLETION
-                        // sentinel from the Done's Change cursor. The engine's
-                        // backfill orchestrator reads this sentinel on the next
-                        // attach (`get_backfill` -> `backfill_complete_recorded`)
-                        // to SKIP re-walking a scope's full inventory; without
-                        // it, every kick would re-fetch the whole mailbox.
-                        //
-                        // The HTTP siblings get this sentinel for free: their
-                        // backfill completion arrives as a real
-                        // `Checkpoint::Backfill` on the completion partition
-                        // (the engine's `emit_backfill_complete`, acked through
-                        // the normal batch path). The bifrost IMAP data path
-                        // never emits one - both its `inventory_stream` and
-                        // `changes_stream` checkpoint exclusively with
-                        // `Checkpoint::Change` (the QRESYNC/CONDSTORE folder
-                        // cursor) and signal per-folder completion via
-                        // `Done(Change)`. So for IMAP the consumer must derive
-                        // the completion sentinel itself, mirroring the
-                        // `items_done = seen + 1` / `items_estimated = seen`
-                        // shape `emit_backfill_complete` records (the
-                        // per-scope total accumulated in `imap_seen_by_scope`).
-                        if matches!(checkpoint, Checkpoint::Change(_)) {
+                        // The synthetic harness supplies no engine completion receipts.
+                        if self.checkpoint_store.is_some()
+                            && matches!(checkpoint, Checkpoint::Change(_))
+                        {
                             let seen = self.imap_seen_by_scope.get(&scope).copied().unwrap_or(0);
                             // Consumer-synthesized, so the engine issued no
                             // publication for it: it carries no coverage claim,
@@ -857,9 +877,10 @@ impl ChangeStreamConsumer {
                             checkpoint,
                             event.ack_token().cloned(),
                         ));
-                    } else {
-                        self.ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
-                            .await?;
+                    } else if self
+                        .ack_checkpoint(scope.clone(), checkpoint, event.ack_token().cloned())
+                        .await?
+                    {
                         post_persist::prune_marker_window(
                             &self.stores.db,
                             &self.account_id.0,
@@ -932,15 +953,17 @@ impl ChangeStreamConsumer {
         scope: CursorScope,
         checkpoint: Checkpoint,
         token: Option<AckToken>,
-    ) -> Result<(), Error> {
-        if let Some(store) = &self.checkpoint_store {
+    ) -> Result<bool, Error> {
+        if let Some((store, fence)) = &self.checkpoint_store {
             match checkpoint {
-                Checkpoint::Change(cursor) => {
-                    store.put_change_cursor(&self.account_id, cursor).await
-                }
-                Checkpoint::Backfill(backfill) => {
-                    store.put_backfill(&self.account_id, backfill).await
-                }
+                Checkpoint::Change(cursor) => store
+                    .put_change_cursor(&self.account_id, *fence, cursor)
+                    .await
+                    .map(|()| true),
+                Checkpoint::Backfill(backfill) => store
+                    .put_backfill(&self.account_id, *fence, backfill)
+                    .await
+                    .map(|()| true),
                 _ => Err(Error::Other(format!(
                     "unsupported checkpoint for synthetic bifrost consumer scope {scope:?}"
                 ))),
@@ -955,26 +978,18 @@ impl ChangeStreamConsumer {
                             "bifrost withheld checkpoint for {scope:?} on account {}: {refusal:?}",
                             self.account_id.0
                         );
-                        Ok(())
+                        Ok(false)
                     }
-                    _ => Ok(()),
+                    bifrost_sync::AckOutcome::Durable => Ok(true),
+                    _ => Ok(false),
                 },
-                // A consumer-synthesized completion sentinel (IMAP) has no
-                // publication behind it, so it goes through the account's
-                // single durable writer rather than the ack ledger.
-                (None, Checkpoint::Backfill(backfill)) => {
-                    self.engine
-                        .backfill_checkpoint_writer(&self.account_id)?
-                        .persist(backfill)
-                        .await
-                }
                 (None, _) => {
                     log::warn!(
                         "bifrost checkpoint for {scope:?} on account {} arrived without an ack \
                          token; leaving it unacknowledged",
                         self.account_id.0
                     );
-                    Ok(())
+                    Ok(false)
                 }
             }
         }
@@ -1052,12 +1067,15 @@ impl ChangeStreamConsumer {
         self.stores.search.flush_now().await.map_err(Error::Other)?;
         let deferred = std::mem::take(&mut self.deferred_imap_acks);
         for (scope, checkpoint, publication) in deferred {
-            self.ack_checkpoint(scope.clone(), checkpoint, publication)
-                .await?;
-            post_persist::prune_marker_window(&self.stores.db, &self.account_id.0, &scope)
-                .await
-                .map_err(Error::Other)?;
-            report.batches_acked = report.batches_acked.saturating_add(1);
+            if self
+                .ack_checkpoint(scope.clone(), checkpoint, publication)
+                .await?
+            {
+                post_persist::prune_marker_window(&self.stores.db, &self.account_id.0, &scope)
+                    .await
+                    .map_err(Error::Other)?;
+                report.batches_acked = report.batches_acked.saturating_add(1);
+            }
         }
         self.imap_threading.clear();
         self.imap_seen_by_scope.clear();

@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length, Theme};
 use rtsk::db::types::UniversalUnreadCount;
@@ -82,18 +83,24 @@ pub fn nav_button<'a, M: Clone + 'a>(
     let mut content = row![].spacing(SPACE_XS).align_y(Alignment::Center);
 
     if let Some(ico) = ico {
-        content = content
-            .push(container(ico.size(icon_size).style(icon_style)).align_y(Alignment::Center));
+        content = content.push(
+            container(ico.size(icon_size).style(icon_style))
+                .align_y(Alignment::Center)
+                ._boxed(),
+        );
     }
 
-    content = content
-        .push(container(text(label).size(text_size).style(label_style)).align_y(Alignment::Center));
+    content = content.push(
+        container(text(label).size(text_size).style(label_style))
+            .align_y(Alignment::Center)
+            ._boxed(),
+    );
 
     if let Some(count) = badge.map(NavBadge::as_i64)
         && count > 0
     {
         content = content
-            .push(Space::new().width(Length::Fill))
+            .push(Space::new().width(Length::Fill)._boxed())
             .push(count_badge(count));
     }
 
@@ -102,7 +109,7 @@ pub fn nav_button<'a, M: Clone + 'a>(
         .padding(pad)
         .style(theme::ButtonClass::Nav { active }.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 pub struct NavItem<'a> {
@@ -130,7 +137,7 @@ pub fn nav_group<'a, M: Clone + 'a>(
             on_press,
         ));
     }
-    col.into()
+    col._boxed()
 }
 
 pub fn label_nav_item<'a, M: Clone + 'a>(
@@ -156,7 +163,7 @@ pub fn label_nav_item<'a, M: Clone + 'a>(
 
     if unread > 0 {
         content = content
-            .push(Space::new().width(Length::Fill))
+            .push(Space::new().width(Length::Fill)._boxed())
             .push(count_badge(unread));
     }
 
@@ -165,5 +172,5 @@ pub fn label_nav_item<'a, M: Clone + 'a>(
         .padding(PAD_ICON_BTN)
         .style(theme::ButtonClass::Nav { active }.style())
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }

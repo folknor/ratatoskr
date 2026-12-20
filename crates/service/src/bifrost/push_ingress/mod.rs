@@ -177,6 +177,15 @@ mod tests {
     }
 
     impl InvalidationSink for RecordingSink {
+        fn push_attributed(
+            &self,
+            account: AccountId,
+            _revision: bifrost_sync::TopologyRevision,
+            event: WatchEvent,
+        ) -> SinkPush {
+            self.push(account, event)
+        }
+
         fn push(&self, account: AccountId, event: WatchEvent) -> SinkPush {
             self.events
                 .lock()

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Canvas, Space, canvas, container, image, text};
 use iced::{Alignment, Color, Element, Length, Rectangle, Renderer, Theme, mouse};
 
@@ -32,7 +33,7 @@ fn avatar_circle_with_color<'a, M: 'a>(name: &str, size: f32, color: Color) -> E
     ]
     .width(size)
     .height(size)
-    .into()
+    ._boxed()
 }
 
 pub fn avatar_circle<'a, M: 'a>(name: &str, size: f32) -> Element<'a, M> {
@@ -70,7 +71,7 @@ pub fn sender_avatar<'a, M: 'a>(name: &str, bimi_logo: Option<&Path>, size: f32)
                 },
                 ..Default::default()
             })
-            .into()
+            ._boxed()
         }
         None => avatar_circle(name, size),
     }
@@ -80,13 +81,13 @@ pub fn color_dot<'a, M: 'a>(color: Color) -> Element<'a, M> {
     let dot = Canvas::new(DotPainter { color })
         .width(DOT_SIZE)
         .height(DOT_SIZE);
-    container(dot).center_y(Length::Shrink).into()
+    container(dot).center_y(Length::Shrink)._boxed()
 }
 
 /// A color dot at a custom size.
 pub fn color_dot_sized<'a, M: 'a>(color: Color, size: f32) -> Element<'a, M> {
     let dot = Canvas::new(DotPainter { color }).width(size).height(size);
-    container(dot).center_y(Length::Shrink).into()
+    container(dot).center_y(Length::Shrink)._boxed()
 }
 
 // Label dots render only `paint.bg()` - a single-color disc has no
@@ -102,7 +103,7 @@ pub fn label_dot<'a, M: 'a>(paint: LabelPaint) -> Element<'a, M> {
     let dot = Canvas::new(DotPainter { color: paint.bg() })
         .width(LABEL_DOT_SIZE)
         .height(LABEL_DOT_SIZE);
-    container(dot).center_y(Length::Shrink).into()
+    container(dot).center_y(Length::Shrink)._boxed()
 }
 
 /// Decorative radio circle: outer ring (primary color when selected, muted
@@ -115,9 +116,9 @@ pub fn radio_circle<'a, M: 'a>(selected: bool) -> Element<'a, M> {
             .width(Length::Fixed(inner_size))
             .height(Length::Fixed(inner_size))
             .style(theme::ContainerClass::RadioCircleInner.style())
-            .into()
+            ._boxed()
     } else {
-        Space::new().into()
+        Space::new()._boxed()
     };
 
     let outer_class = if selected {
@@ -132,7 +133,7 @@ pub fn radio_circle<'a, M: 'a>(selected: bool) -> Element<'a, M> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(outer_class.style())
-        .into()
+        ._boxed()
 }
 
 struct CirclePainter {

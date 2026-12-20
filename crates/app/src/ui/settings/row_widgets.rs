@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{
     Space, button, column, container, mouse_area, radio, row, slider, text, text_input,
 };
@@ -24,9 +25,9 @@ pub(super) type RowBuilder<'a> = Box<dyn FnOnce(RowPosition) -> Element<'a, Sett
 /// styling (sliders, info rows, externally-built elements).
 pub(super) fn static_row<'a, E>(elem: E) -> RowBuilder<'a>
 where
-    E: Into<Element<'a, SettingsMessage>> + 'a,
+    E: iced::Widget<SettingsMessage> + 'a,
 {
-    Box::new(move |_pos| elem.into())
+    Box::new(move |_pos| elem._boxed())
 }
 
 /// Materialize a `RowBuilder` as an `Element` outside of a section context
@@ -120,8 +121,11 @@ fn section_inner<'a>(
     let mut col = column![].width(Length::Fill).padding(1);
     for (i, builder) in items.into_iter().enumerate() {
         if i > 0 {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
         col = col.push(builder(position_for(i, n)));
     }
@@ -137,7 +141,7 @@ fn section_inner<'a>(
                 weight: iced::font::Weight::Bold,
                 ..crate::font::text()
             })
-            .into();
+            ._boxed();
 
         let header_row: Element<'a, SettingsMessage> = if let Some(help_cfg) = help {
             let help_id = help_cfg.id.to_string();
@@ -174,7 +178,7 @@ fn section_inner<'a>(
 
             row![title_text, Space::new().width(Length::Fill), pop,]
                 .align_y(Alignment::Center)
-                .into()
+                ._boxed()
         } else {
             title_text
         };
@@ -185,7 +189,8 @@ fn section_inner<'a>(
             header = header.push(
                 text(subtitle)
                     .size(TEXT_SM)
-                    .style(theme::TextClass::Tertiary.style()),
+                    .style(theme::TextClass::Tertiary.style())
+                    ._boxed(),
             );
         }
 
@@ -193,7 +198,7 @@ fn section_inner<'a>(
     } else {
         column![section_box]
     }
-    .into()
+    ._boxed()
 }
 
 fn section_dynamic_inner<'a>(
@@ -205,8 +210,11 @@ fn section_dynamic_inner<'a>(
     let mut col = column![].width(Length::Fill).padding(1);
     for (i, builder) in items.into_iter().enumerate() {
         if i > 0 {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
         col = col.push(builder(position_for(i, n)));
     }
@@ -227,25 +235,25 @@ fn section_dynamic_inner<'a>(
         header = header.push(
             text(sub)
                 .size(TEXT_SM)
-                .style(theme::TextClass::Tertiary.style()),
+                .style(theme::TextClass::Tertiary.style())
+                ._boxed(),
         );
     }
 
-    column![header, section_box].spacing(SPACE_XS).into()
+    column![header, section_box].spacing(SPACE_XS)._boxed()
 }
 
 pub(super) fn settings_row_container<'a>(
     height: f32,
-    content: impl Into<iced::Element<'a, SettingsMessage>>,
+    content: impl iced::Widget<SettingsMessage> + 'a,
 ) -> RowBuilder<'a> {
-    let content = content.into();
     Box::new(move |_pos| {
         container(content)
             .padding(PAD_SETTINGS_ROW)
             .width(Length::Fill)
             .height(height)
             .align_y(Alignment::Center)
-            .into()
+            ._boxed()
     })
 }
 
@@ -297,7 +305,7 @@ pub(super) fn setting_row_with_description<'a>(
                 .width(Length::Fill),
             ]
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
             row![
                 container(
@@ -312,7 +320,7 @@ pub(super) fn setting_row_with_description<'a>(
             ]
             .align_y(Alignment::Center)
             .width(Length::Fill)
-            .into()
+            ._boxed()
         };
 
         let mut outer = container(inner)
@@ -327,7 +335,7 @@ pub(super) fn setting_row_with_description<'a>(
             .padding(0)
             .style(settings_row_style(position))
             .width(Length::Fill)
-            .into()
+            ._boxed()
     })
 }
 
@@ -365,7 +373,7 @@ pub(super) fn toggle_row<'a>(
         .width(Length::Fill);
 
         let inner: Element<'a, SettingsMessage> = if description.is_empty() {
-            top.into()
+            top._boxed()
         } else {
             // Description capped at 80% of the row width via
             // FillPortion(4)/(1) so it can't grow horizontally into the
@@ -384,7 +392,7 @@ pub(super) fn toggle_row<'a>(
                 .width(Length::Fill),
             ]
             .width(Length::Fill)
-            .into()
+            ._boxed()
         };
 
         button(
@@ -396,7 +404,7 @@ pub(super) fn toggle_row<'a>(
         .padding(0)
         .style(settings_row_style(position))
         .width(Length::Fill)
-        .into()
+        ._boxed()
     })
 }
 
@@ -433,7 +441,7 @@ pub(super) fn info_row(label: &str, value: &str) -> RowBuilder<'static> {
         )
         .padding(PAD_SETTINGS_ROW)
         .width(Length::Fill)
-        .into()
+        ._boxed()
     })
 }
 
@@ -512,7 +520,7 @@ fn input_row_inner<'a>(
             .width(Length::Fill),
         )
         .interaction(iced::mouse::Interaction::Text)
-        .into()
+        ._boxed()
     })
 }
 
@@ -527,7 +535,7 @@ pub(super) fn coming_soon_row<'a>(feature: &'a str) -> RowBuilder<'a> {
         .width(Length::Fill)
         .height(SETTINGS_ROW_HEIGHT)
         .align_y(Alignment::Center)
-        .into()
+        ._boxed()
     })
 }
 
@@ -564,9 +572,9 @@ pub(super) fn slider_row<'a>(
             .spacing(SPACE_SM)
             .align_y(Alignment::Center)
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
-            slider_widget.into()
+            slider_widget._boxed()
         };
 
         // Same shape as the other description-bearing row builders: the
@@ -606,9 +614,9 @@ pub(super) fn slider_row<'a>(
             ]
             .spacing(SPACE_XXXS)
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
-            label_line.into()
+            label_line._boxed()
         };
 
         let mut outer = container(inner)
@@ -617,7 +625,7 @@ pub(super) fn slider_row<'a>(
         if description.is_none() {
             outer = outer.height(SETTINGS_ROW_HEIGHT).align_y(Alignment::Center);
         }
-        outer.into()
+        outer._boxed()
     })
 }
 
@@ -682,9 +690,9 @@ where
                             .width(Length::Fill),
                     ]
                     .width(Length::Fill)
-                    .into()
+                    ._boxed()
                 } else {
-                    label_text.into()
+                    label_text._boxed()
                 };
 
                 let outer_row = row![radio_slot, inner]
@@ -706,7 +714,7 @@ where
                     .padding(0)
                     .style(settings_row_style(position))
                     .width(Length::Fill)
-                    .into()
+                    ._boxed()
             });
             row_builder
         })
@@ -738,7 +746,9 @@ pub(super) fn editable_list<'a>(
         for (i, item) in items.iter().enumerate() {
             if i > 0 {
                 col = col.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
             }
 
@@ -772,7 +782,7 @@ pub(super) fn editable_list<'a>(
 
             // ── Right half: optional toggle, menu, remove - all float right ──
             let mut right_items: Vec<Element<'a, SettingsMessage>> = Vec::new();
-            right_items.push(Space::new().width(Length::Fill).into());
+            right_items.push(Space::new().width(Length::Fill)._boxed());
 
             if let Some(enabled) = item.enabled {
                 let idx = i;
@@ -782,7 +792,7 @@ pub(super) fn editable_list<'a>(
                         .size(TEXT_HEADING)
                         .on_toggle(move |v| SettingsMessage::ListToggle(lid.clone(), idx, v))
                         .style(theme::TogglerClass::Settings.style())
-                        .into(),
+                        ._boxed(),
                 );
             }
 
@@ -796,7 +806,7 @@ pub(super) fn editable_list<'a>(
                 .on_press(SettingsMessage::ListMenu(id.clone(), i))
                 .padding(PAD_ICON_BTN)
                 .style(theme::ButtonClass::BareIcon.style())
-                .into(),
+                ._boxed(),
             );
 
             // Remove button
@@ -809,7 +819,7 @@ pub(super) fn editable_list<'a>(
                 .on_press(SettingsMessage::ListRemove(id.clone(), i))
                 .padding(PAD_ICON_BTN)
                 .style(theme::ButtonClass::BareIcon.style())
-                .into(),
+                ._boxed(),
             );
 
             let right_half = iced::widget::row(right_items)
@@ -843,13 +853,16 @@ pub(super) fn editable_list<'a>(
                 .style(settings_row_style(effective))
                 .width(Length::Fill);
 
-            col = col.push(item_btn);
+            col = col.push(item_btn._boxed());
         }
 
         // Divider before Add button (if there are items)
         if !items.is_empty() {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
 
         // Add button - label centered
@@ -880,7 +893,7 @@ pub(super) fn editable_list<'a>(
         .width(Length::Fill)
         .height(SETTINGS_ROW_HEIGHT);
 
-        col = col.push(add_btn);
+        col = col.push(add_btn._boxed());
 
         // Wrap entire list in a single mouse_area for drag tracking.
         // on_move gives us Y relative to the list top, so we can compute
@@ -893,7 +906,7 @@ pub(super) fn editable_list<'a>(
             .on_exit(SettingsMessage::ListDragEnd(lid_exit))
             .on_move(move |point| SettingsMessage::ListDragMove(lid_move.clone(), point));
 
-        list_area.into()
+        list_area._boxed()
     })
 }
 
@@ -986,7 +999,7 @@ pub(super) fn action_row<'a>(
                 .width(Length::Fill),
             ]
             .width(Length::Fill)
-            .into()
+            ._boxed()
         } else {
             row![
                 container(
@@ -1002,7 +1015,7 @@ pub(super) fn action_row<'a>(
             .align_y(Alignment::Center)
             .width(Length::Fill)
             .spacing(SPACE_SM)
-            .into()
+            ._boxed()
         };
 
         let mut outer_row = row![].spacing(SPACE_SM).width(Length::Fill);
@@ -1015,7 +1028,8 @@ pub(super) fn action_row<'a>(
                 container(ico.size(ICON_XL).style(text::secondary))
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center)
-                    .height(SETTINGS_LABEL_LINE_HEIGHT),
+                    .height(SETTINGS_LABEL_LINE_HEIGHT)
+                    ._boxed(),
             );
         }
         outer_row = outer_row.push(inner);
@@ -1026,7 +1040,7 @@ pub(super) fn action_row<'a>(
             .padding(PAD_SETTINGS_ROW)
             .style(settings_row_style(position))
             .width(Length::Fill)
-            .into()
+            ._boxed()
     })
 }
 

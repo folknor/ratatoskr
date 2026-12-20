@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, row, scrollable, text};
 use iced::{Alignment, Element, Length, Task};
 use service_api::{RedactedString, VerifyAccountParams};
@@ -92,16 +93,27 @@ impl AddAccountWizard {
                 .font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..font::text()
-                }),
+                })
+                ._boxed(),
         );
 
         // Show the account email for re-auth context
         if self.reauth_account_id.is_some() {
-            col = col.push(text(&self.email).size(TEXT_LG).style(text::secondary));
+            col = col.push(
+                text(&self.email)
+                    .size(TEXT_LG)
+                    .style(text::secondary)
+                    ._boxed(),
+            );
         }
 
         // IMAP section
-        col = col.push(text("Incoming (IMAP)").size(TEXT_XL).style(text::base));
+        col = col.push(
+            text("Incoming (IMAP)")
+                .size(TEXT_XL)
+                .style(text::base)
+                ._boxed(),
+        );
         col = col.push(server_port_row(
             "imap.example.com",
             &self.auth_state.imap_host,
@@ -131,8 +143,13 @@ impl AddAccountWizard {
         ));
 
         // SMTP section
-        col = col.push(Space::new().height(SPACE_SM));
-        col = col.push(text("Outgoing (SMTP)").size(TEXT_XL).style(text::base));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
+        col = col.push(
+            text("Outgoing (SMTP)")
+                .size(TEXT_XL)
+                .style(text::base)
+                ._boxed(),
+        );
         col = col.push(server_port_row(
             "smtp.example.com",
             &self.auth_state.smtp_host,
@@ -149,17 +166,22 @@ impl AddAccountWizard {
         col = col.push(self.view_password_auth_options());
 
         if let Some(ref err) = self.error {
-            col = col.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
+            col = col.push(
+                text(err.as_str())
+                    .size(TEXT_SM)
+                    .style(text::danger)
+                    ._boxed(),
+            );
         }
 
-        col = col.push(Space::new().height(SPACE_SM));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
         col = col.push(primary_button(
             "Sign In",
             AddAccountMessage::SubmitCredentials,
         ));
         col = col.push(ghost_button("Back", AddAccountMessage::Back));
 
-        scrollable(col).spacing(SCROLLBAR_SPACING).into()
+        scrollable(col).spacing(SCROLLBAR_SPACING)._boxed()
     }
 
     fn view_password_auth_options(&self) -> Element<'_, AddAccountMessage> {
@@ -175,7 +197,8 @@ impl AddAccountWizard {
                     .style(text::base),
             ]
             .spacing(SPACE_XS)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
 
         if self.auth_state.use_separate_smtp_credentials {
@@ -203,10 +226,11 @@ impl AddAccountWizard {
                     .style(text::base),
             ]
             .spacing(SPACE_XS)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
 
-        col.into()
+        col._boxed()
     }
 }
 
@@ -225,5 +249,5 @@ pub(super) fn view_validating<'a>() -> Element<'a, AddAccountMessage> {
     .spacing(SPACE_XS)
     .align_x(Alignment::Center)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }

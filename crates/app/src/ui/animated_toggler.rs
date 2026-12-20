@@ -14,7 +14,7 @@ use iced::time::{Duration, Instant};
 use iced::touch;
 use iced::widget::toggler::{self, Status, Style};
 use iced::window;
-use iced::{Border, Element, Event, Length, Pixels, Rectangle, Size, Theme, border};
+use iced::{Border, Event, Length, Pixels, Rectangle, Size, Theme, border};
 
 const ANIMATION_DURATION: Duration = Duration::from_millis(150);
 
@@ -60,6 +60,8 @@ impl<'a, Message> AnimatedToggler<'a, Message> {
         self
     }
 }
+
+impl<Message> iced::advanced::widget::Meta for AnimatedToggler<'_, Message> {}
 
 impl<Message> Widget<Message, Theme, iced::Renderer> for AnimatedToggler<'_, Message> {
     fn tag(&self) -> tree::Tag {
@@ -248,12 +250,6 @@ impl<'a, Message> AnimatedToggler<'a, Message> {
                 is_toggled: self.is_toggled,
             }
         }
-    }
-}
-
-impl<'a, Message: 'a> From<AnimatedToggler<'a, Message>> for Element<'a, Message> {
-    fn from(toggler: AnimatedToggler<'a, Message>) -> Self {
-        Element::new(toggler)
     }
 }
 

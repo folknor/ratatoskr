@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, container, svg, text, text_input};
 use iced::{Alignment, Element, Length, Task};
 
@@ -85,9 +86,10 @@ impl AddAccountWizard {
                     .content_fit(iced::ContentFit::Contain),
             )
             .width(Length::Fixed(WELCOME_ICON_SIZE))
-            .height(Length::Fixed(WELCOME_ICON_SIZE)),
+            .height(Length::Fixed(WELCOME_ICON_SIZE))
+            ._boxed(),
         );
-        col = col.push(Space::new().height(SPACE_SM));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
 
         if self.is_first_launch {
             col = col.push(
@@ -97,12 +99,14 @@ impl AddAccountWizard {
                     .font(iced::Font {
                         weight: iced::font::Weight::Bold,
                         ..font::text()
-                    }),
+                    })
+                    ._boxed(),
             );
             col = col.push(
                 text("Enter your email address to get started")
                     .size(TEXT_LG)
-                    .style(text::secondary),
+                    .style(text::secondary)
+                    ._boxed(),
             );
         } else {
             col = col.push(
@@ -112,11 +116,12 @@ impl AddAccountWizard {
                     .font(iced::Font {
                         weight: iced::font::Weight::Bold,
                         ..font::text()
-                    }),
+                    })
+                    ._boxed(),
             );
         }
 
-        col = col.push(Space::new().height(SPACE_SM));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
 
         col = col.push(
             text_input("alice@example.com", &self.email)
@@ -125,11 +130,17 @@ impl AddAccountWizard {
                 .size(TEXT_LG)
                 .padding(PAD_INPUT)
                 .style(theme::TextInputClass::Settings.style())
-                .width(Length::Fill),
+                .width(Length::Fill)
+                ._boxed(),
         );
 
         if let Some(ref err) = self.error {
-            col = col.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
+            col = col.push(
+                text(err.as_str())
+                    .size(TEXT_SM)
+                    .style(text::danger)
+                    ._boxed(),
+            );
         }
 
         col = col.push(primary_button("Continue", AddAccountMessage::SubmitEmail));
@@ -138,6 +149,6 @@ impl AddAccountWizard {
             col = col.push(ghost_button("Cancel", AddAccountMessage::Cancel));
         }
 
-        col.width(Length::Fill).into()
+        col.width(Length::Fill)._boxed()
     }
 }

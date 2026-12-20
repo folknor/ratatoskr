@@ -259,7 +259,7 @@ pub fn generate_threads(
         let is_muted = rng.random::<f64>() < 0.01;
 
         // ~8% of multi-message threads end with a forward, so the ↪ glyph
-        // and the "Fwd: …" subject derivation get exercised in dev. Picked
+        // and the "Fwd: ..." subject derivation get exercised in dev. Picked
         // here at thread scope so the message loop can match on `mi` and
         // rewrite the subject in the same place it would otherwise apply
         // the Re: prefix.

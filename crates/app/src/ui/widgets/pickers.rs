@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{
     Canvas, Space, button, canvas, column, container, row, scrollable, text, text_input,
 };
@@ -58,7 +59,7 @@ pub fn emoji_picker<'a, M: 'a + Clone>(
         )
         .on_press(on_category_changed(cat))
         .style(theme::ButtonClass::Chip { active: is_active }.style());
-        tab_row = tab_row.push(tab);
+        tab_row = tab_row.push(tab._boxed());
     }
 
     let mut grid_col = column![].spacing(SPACE_XXXS);
@@ -76,11 +77,11 @@ pub fn emoji_picker<'a, M: 'a + Clone>(
         .on_press(on_select(entry.emoji))
         .style(theme::ButtonClass::BareIcon.style());
 
-        current_row = current_row.push(emoji_btn);
+        current_row = current_row.push(emoji_btn._boxed());
         col_idx += 1;
 
         if col_idx >= EMOJI_GRID_COLUMNS {
-            grid_col = grid_col.push(current_row);
+            grid_col = grid_col.push(current_row._boxed());
             current_row = row![].spacing(SPACE_XXXS);
             col_idx = 0;
         }
@@ -91,10 +92,11 @@ pub fn emoji_picker<'a, M: 'a + Clone>(
             current_row = current_row.push(
                 Space::new()
                     .width(EMOJI_BUTTON_SIZE)
-                    .height(EMOJI_BUTTON_SIZE),
+                    .height(EMOJI_BUTTON_SIZE)
+                    ._boxed(),
             );
         }
-        grid_col = grid_col.push(current_row);
+        grid_col = grid_col.push(current_row._boxed());
     }
 
     let grid_scrollable = scrollable(container(grid_col).padding([SPACE_XXS, 0.0]))
@@ -106,7 +108,7 @@ pub fn emoji_picker<'a, M: 'a + Clone>(
         .width(EMOJI_PICKER_WIDTH)
         .height(EMOJI_PICKER_MAX_HEIGHT)
         .style(theme::ContainerClass::SelectMenu.style())
-        .into()
+        ._boxed()
 }
 
 /// Swatch canvas painter for the color palette grid.
@@ -229,24 +231,24 @@ pub fn color_palette_grid<'a, M: Clone + 'a>(
                 // not actionable). Outer container draws the focus ring.
                 container(container(swatch).padding(PAD_COLOR_SWATCH))
                     .style(theme::ContainerClass::ColorSwatchSelectedRing.style())
-                    .into()
+                    ._boxed()
             } else if is_used {
                 // Used by another account: dimmed by SwatchPainter, no
                 // press handler so the user can't pick it.
-                container(swatch).padding(PAD_COLOR_SWATCH).into()
+                container(swatch).padding(PAD_COLOR_SWATCH)._boxed()
             } else {
                 button(swatch)
                     .on_press(on_select(i))
                     .padding(PAD_COLOR_SWATCH)
                     .style(theme::ButtonClass::BareTransparent.style())
-                    .into()
+                    ._boxed()
             };
 
             current_row = current_row.push(cell);
             count += 1;
 
             if count.is_multiple_of(cols) {
-                grid = grid.push(current_row);
+                grid = grid.push(current_row._boxed());
                 current_row = row![].spacing(SPACE_XS);
             }
         }
@@ -265,20 +267,20 @@ pub fn color_palette_grid<'a, M: Clone + 'a>(
             .on_press(msg)
             .padding(PAD_COLOR_SWATCH)
             .style(theme::ButtonClass::BareTransparent.style())
-            .into();
+            ._boxed();
             current_row = current_row.push(plus_cell);
             count += 1;
             if count.is_multiple_of(cols) {
-                grid = grid.push(current_row);
+                grid = grid.push(current_row._boxed());
                 current_row = row![].spacing(SPACE_XS);
             }
         }
 
         if !count.is_multiple_of(cols) {
-            grid = grid.push(current_row);
+            grid = grid.push(current_row._boxed());
         }
 
         grid
     })
-    .into()
+    ._boxed()
 }

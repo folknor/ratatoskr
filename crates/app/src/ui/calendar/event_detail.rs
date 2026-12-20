@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -38,13 +39,23 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
         close_btn,
     ]
     .align_y(Alignment::Center);
-    content = content.push(title_row);
+    content = content.push(title_row._boxed());
 
     let time_label = format_event_time_range(event);
-    content = content.push(text(time_label).size(TEXT_MD).style(text::secondary));
+    content = content.push(
+        text(time_label)
+            .size(TEXT_MD)
+            .style(text::secondary)
+            ._boxed(),
+    );
 
     if !event.location.is_empty() {
-        content = content.push(text(&event.location).size(TEXT_MD).style(text::secondary));
+        content = content.push(
+            text(&event.location)
+                .size(TEXT_MD)
+                .style(text::secondary)
+                ._boxed(),
+        );
     }
 
     if let Some(ref rrule) = event.recurrence_rule {
@@ -56,7 +67,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
                     .style(text::secondary),
             ]
             .spacing(SPACE_XXS)
-            .align_y(Alignment::Center),
+            .align_y(Alignment::Center)
+            ._boxed(),
         );
     }
 
@@ -65,7 +77,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
             content = content.push(
                 text(format!("Invited by {organizer}"))
                     .size(TEXT_SM)
-                    .style(text::secondary),
+                    .style(text::secondary)
+                    ._boxed(),
             );
         }
     } else if let Some(ref email) = event.organizer_email
@@ -74,7 +87,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
         content = content.push(
             text(format!("Invited by {email}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -92,17 +106,19 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
             attendee_col = attendee_col.push(
                 text(format!("{status_icon} {display}{suffix}"))
                     .size(TEXT_SM)
-                    .style(text::secondary),
+                    .style(text::secondary)
+                    ._boxed(),
             );
         }
-        content = content.push(attendee_col);
+        content = content.push(attendee_col._boxed());
     }
 
     if !event.description.is_empty() {
         content = content.push(
             text(&event.description)
                 .size(TEXT_SM)
-                .style(theme::TextClass::Muted.style()),
+                .style(theme::TextClass::Muted.style())
+                ._boxed(),
         );
     }
 
@@ -116,7 +132,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
         content = content.push(
             text(format!("Reminders: {reminder_text}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -132,7 +149,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
             text(format!("Your RSVP: {status_display}"))
                 .size(TEXT_SM)
                 .font(crate::font::text_semibold())
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -153,7 +171,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
                 rsvp_button("Decline", service_api::RsvpResponse::Declined),
                 rsvp_button("Tentative", service_api::RsvpResponse::Tentative),
             ]
-            .spacing(SPACE_XS),
+            .spacing(SPACE_XS)
+            ._boxed(),
         );
     }
 
@@ -177,8 +196,8 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
             .style(theme::ButtonClass::Ghost.style())
     };
 
-    content = content.push(Space::new().height(SPACE_XS));
-    content = content.push(row![edit_btn, delete_btn].spacing(SPACE_XS));
+    content = content.push(Space::new().height(SPACE_XS)._boxed());
+    content = content.push(row![edit_btn, delete_btn].spacing(SPACE_XS)._boxed());
 
     let scrollable_content = scrollable(content).height(Length::Shrink);
 
@@ -187,5 +206,5 @@ pub(super) fn event_detail_popover(event: &CalendarEventData) -> Element<'_, Cal
         .height(Length::Fit.max(CALENDAR_OVERLAY_MAX_HEIGHT))
         .padding(PAD_CARD)
         .style(theme::ContainerClass::Elevated.style())
-        .into()
+        ._boxed()
 }

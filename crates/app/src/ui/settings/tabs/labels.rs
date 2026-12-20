@@ -9,6 +9,7 @@
 //!
 //! See `reference/glossary/folders-labels.md` for the underlying model.
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, column, container, mouse_area, row, scrollable, text};
 use iced::{Alignment, Element, Length, Padding};
 
@@ -41,7 +42,7 @@ pub(super) fn labels_tab(state: &Settings) -> Element<'_, SettingsMessage> {
         vec![provider_labels_list_builder(&state.labels_by_account)],
     ));
 
-    col.into()
+    col._boxed()
 }
 
 // ── Top section: label groups ──────────────────────────────
@@ -59,7 +60,9 @@ fn label_groups_list_builder<'a>(
         for (idx, group) in groups.iter().enumerate() {
             if idx > 0 {
                 sub = sub.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
             }
             let row_pos = compose_positions(outer_position, position_for(idx, n));
@@ -72,17 +75,21 @@ fn label_groups_list_builder<'a>(
             mouse_area(sub)
                 .on_move(move |point| SettingsMessage::ListDragMove(on_move_id.clone(), point))
                 .on_release(SettingsMessage::ListDragEnd(on_end_id.clone()))
-                .on_exit(SettingsMessage::ListDragEnd(on_end_id)),
+                .on_exit(SettingsMessage::ListDragEnd(on_end_id))
+                ._boxed(),
         );
 
         if !groups.is_empty() {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
         let add_pos = compose_positions(outer_position, position_for(n - 1, n));
         col = col.push(add_label_group_row(add_pos));
 
-        col.into()
+        col._boxed()
     })
 }
 
@@ -168,7 +175,7 @@ fn label_group_row<'a>(
         .padding(0)
         .style(settings_row_style(position))
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn add_label_group_row<'a>(position: RowPosition) -> Element<'a, SettingsMessage> {
@@ -192,7 +199,7 @@ fn add_label_group_row<'a>(position: RowPosition) -> Element<'a, SettingsMessage
     .style(settings_row_style(position))
     .width(Length::Fill)
     .height(SETTINGS_ROW_HEIGHT)
-    .into()
+    ._boxed()
 }
 
 // ── Bottom section: raw provider labels (informational) ────
@@ -206,7 +213,9 @@ fn provider_labels_list_builder<'a>(groups: &'a [AccountLabelsGroup]) -> RowBuil
         for group in groups {
             if internal_index > 0 {
                 col = col.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
             }
             let header_pos =
@@ -216,7 +225,9 @@ fn provider_labels_list_builder<'a>(groups: &'a [AccountLabelsGroup]) -> RowBuil
 
             for lbl in &group.labels {
                 col = col.push(
-                    iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()),
+                    iced::widget::rule::horizontal(1)
+                        .style(theme::RuleClass::Subtle.style())
+                        ._boxed(),
                 );
                 let row_pos =
                     compose_positions(outer_position, position_for(internal_index, internal_n));
@@ -226,8 +237,11 @@ fn provider_labels_list_builder<'a>(groups: &'a [AccountLabelsGroup]) -> RowBuil
         }
 
         if internal_index > 0 {
-            col =
-                col.push(iced::widget::rule::horizontal(1).style(theme::RuleClass::Subtle.style()));
+            col = col.push(
+                iced::widget::rule::horizontal(1)
+                    .style(theme::RuleClass::Subtle.style())
+                    ._boxed(),
+            );
         }
         let add_pos = compose_positions(
             outer_position,
@@ -235,7 +249,7 @@ fn provider_labels_list_builder<'a>(groups: &'a [AccountLabelsGroup]) -> RowBuil
         );
         col = col.push(add_provider_label_row(add_pos));
 
-        col.into()
+        col._boxed()
     })
 }
 
@@ -266,7 +280,7 @@ fn add_provider_label_row<'a>(position: RowPosition) -> Element<'a, SettingsMess
     .style(settings_row_style(position))
     .width(Length::Fill)
     .height(SETTINGS_ROW_HEIGHT)
-    .into()
+    ._boxed()
 }
 
 fn account_header_element<'a>(
@@ -277,7 +291,7 @@ fn account_header_element<'a>(
         .account_color
         .as_deref()
         .map(|hex| widgets::color_dot::<SettingsMessage>(theme::hex_to_color(hex)))
-        .unwrap_or_else(|| Space::new().width(SPACE_SM).height(SPACE_SM).into());
+        .unwrap_or_else(|| Space::new().width(SPACE_SM).height(SPACE_SM)._boxed());
 
     let name_slot = container(
         text(group.account_name.clone())
@@ -304,7 +318,7 @@ fn account_header_element<'a>(
         .width(Length::Fill)
         .height(SETTINGS_SECTION_HEADER_HEIGHT)
         .align_y(Alignment::Center)
-        .into()
+        ._boxed()
 }
 
 /// Provider-label row. Click opens the per-account label editor (the
@@ -316,7 +330,7 @@ fn provider_label_row<'a>(lbl: &'a AccountLabelRow) -> RowBuilder<'a> {
             .style(theme::TextClass::Tertiary.style()),
     )
     .align_y(Alignment::Center)
-    .into();
+    ._boxed();
     setting_row(
         &lbl.name,
         chevron,
@@ -331,7 +345,7 @@ fn provider_label_row<'a>(lbl: &'a AccountLabelRow) -> RowBuilder<'a> {
 
 pub(super) fn label_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref editor) = state.editing_label else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let is_new = editor.label_id.is_empty();
@@ -356,7 +370,8 @@ pub(super) fn label_editor_sheet(state: &Settings) -> Element<'_, SettingsMessag
             .size(TEXT_SM)
             .style(theme::TextClass::Tertiary.style()),
         ]
-        .spacing(SPACE_XXS),
+        .spacing(SPACE_XXS)
+        ._boxed(),
     );
 
     col = col.push(section(
@@ -388,7 +403,7 @@ pub(super) fn label_editor_sheet(state: &Settings) -> Element<'_, SettingsMessag
 
     col = col.push(label_editor_buttons(editor));
 
-    col.into()
+    col._boxed()
 }
 
 fn label_editor_buttons<'a>(editor: &'a LabelEditorState) -> Element<'a, SettingsMessage> {
@@ -401,31 +416,35 @@ fn label_editor_buttons<'a>(editor: &'a LabelEditorState) -> Element<'a, Setting
                 button(text("Confirm delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::LabelEditorDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Cancel").size(TEXT_LG))
                     .on_press(SettingsMessage::LabelEditorCancelDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Ghost.style()),
+                    .style(theme::ButtonClass::Ghost.style())
+                    ._boxed(),
             );
         } else {
             btn_row = btn_row.push(
                 button(text("Delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::LabelEditorConfirmDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         }
     }
 
-    btn_row = btn_row.push(Space::new().width(Length::Fill));
+    btn_row = btn_row.push(Space::new().width(Length::Fill)._boxed());
 
     btn_row = btn_row.push(
         button(text("Cancel").size(TEXT_LG))
             .on_press(SettingsMessage::LabelEditorCancel)
             .padding(PAD_BUTTON)
-            .style(theme::ButtonClass::Ghost.style()),
+            .style(theme::ButtonClass::Ghost.style())
+            ._boxed(),
     );
 
     let save_label = if is_new { "Create" } else { "Save" };
@@ -438,9 +457,9 @@ fn label_editor_buttons<'a>(editor: &'a LabelEditorState) -> Element<'a, Setting
     if can_save {
         save_btn = save_btn.on_press(SettingsMessage::LabelEditorSave);
     }
-    btn_row = btn_row.push(save_btn);
+    btn_row = btn_row.push(save_btn._boxed());
 
-    btn_row.into()
+    btn_row._boxed()
 }
 
 /// Stub editor sheet for a user-visible label group. The sections here are
@@ -448,7 +467,7 @@ fn label_editor_buttons<'a>(editor: &'a LabelEditorState) -> Element<'a, Setting
 /// iterate on layout/UX without designing in the abstract.
 pub(super) fn label_group_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref editor) = state.editing_label_group else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let is_new = editor.group_id.is_none();
@@ -473,7 +492,8 @@ pub(super) fn label_group_editor_sheet(state: &Settings) -> Element<'_, Settings
             .size(TEXT_SM)
             .style(theme::TextClass::Tertiary.style()),
         ]
-        .spacing(SPACE_XXS),
+        .spacing(SPACE_XXS)
+        ._boxed(),
     );
 
     // Name.
@@ -508,7 +528,7 @@ pub(super) fn label_group_editor_sheet(state: &Settings) -> Element<'_, Settings
 
     col = col.push(label_group_editor_buttons(editor));
 
-    col.into()
+    col._boxed()
 }
 
 fn label_group_add_tags_section<'a>(
@@ -564,7 +584,7 @@ fn label_group_add_candidates_panel<'a>(
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     } else {
         let mut col = column![].spacing(PEOPLE_PILL_SPACING).width(Length::Fill);
         for c in candidates {
@@ -595,13 +615,13 @@ fn label_group_add_candidates_panel<'a>(
         .height(PEOPLE_PANEL_HEIGHT)
         .clip(true)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     };
 
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn tag_add_candidate_pill<'a>(
@@ -633,7 +653,7 @@ fn tag_add_candidate_pill<'a>(
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn label_group_members_section<'a>(
@@ -657,7 +677,7 @@ fn label_group_members_section<'a>(
         container(empty_panel)
             .padding(SPACE_XS)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     } else {
         label_group_members_panel(editor, state)
     };
@@ -716,7 +736,7 @@ fn label_group_members_panel<'a>(
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn tag_member_pill<'a>(
@@ -748,7 +768,7 @@ fn tag_member_pill<'a>(
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 /// Right-side meta: account-colour dot followed by the account name.
@@ -759,7 +779,7 @@ fn account_meta<'a>(
 ) -> Element<'a, SettingsMessage> {
     let dot: Element<'a, SettingsMessage> = account_color
         .map(|hex| widgets::color_dot::<SettingsMessage>(theme::hex_to_color(hex)))
-        .unwrap_or_else(|| Space::new().width(SPACE_SM).height(SPACE_SM).into());
+        .unwrap_or_else(|| Space::new().width(SPACE_SM).height(SPACE_SM)._boxed());
     row![
         container(
             text(account_name)
@@ -771,7 +791,7 @@ fn account_meta<'a>(
     ]
     .spacing(SPACE_XS)
     .align_y(Alignment::Center)
-    .into()
+    ._boxed()
 }
 
 fn label_group_editor_buttons<'a>(
@@ -786,31 +806,35 @@ fn label_group_editor_buttons<'a>(
                 button(text("Confirm delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::LabelGroupEditorDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Cancel").size(TEXT_LG))
                     .on_press(SettingsMessage::LabelGroupEditorCancelDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Ghost.style()),
+                    .style(theme::ButtonClass::Ghost.style())
+                    ._boxed(),
             );
         } else {
             btn_row = btn_row.push(
                 button(text("Delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::LabelGroupEditorConfirmDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         }
     }
 
-    btn_row = btn_row.push(Space::new().width(Length::Fill));
+    btn_row = btn_row.push(Space::new().width(Length::Fill)._boxed());
 
     btn_row = btn_row.push(
         button(text("Cancel").size(TEXT_LG))
             .on_press(SettingsMessage::LabelGroupEditorCancel)
             .padding(PAD_BUTTON)
-            .style(theme::ButtonClass::Ghost.style()),
+            .style(theme::ButtonClass::Ghost.style())
+            ._boxed(),
     );
 
     let save_label = if is_new { "Create" } else { "Save" };
@@ -823,7 +847,7 @@ fn label_group_editor_buttons<'a>(
     if can_save {
         save_btn = save_btn.on_press(SettingsMessage::LabelGroupEditorSave);
     }
-    btn_row = btn_row.push(save_btn);
+    btn_row = btn_row.push(save_btn._boxed());
 
-    btn_row.into()
+    btn_row._boxed()
 }

@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use iced::Element;
+use iced::advanced::Widget as _;
 use iced::widget::{column, container, row, text};
 
 use crate::ui::layout::TEXT_LG;
@@ -34,7 +35,7 @@ pub(super) fn highlighted_text_body<'a, M: 'a>(
     }
 
     if match_ranges.is_empty() {
-        return text(body).size(TEXT_LG).style(text::secondary).into();
+        return text(body).size(TEXT_LG).style(text::secondary)._boxed();
     }
 
     match_ranges.sort_by_key(|r| r.0);
@@ -85,10 +86,16 @@ pub(super) fn highlighted_text_body<'a, M: 'a>(
                 has_highlight = true;
                 line_row = line_row.push(
                     container(text(segment_text).size(TEXT_LG).style(text::secondary))
-                        .style(theme::ContainerClass::Badge.style()),
+                        .style(theme::ContainerClass::Badge.style())
+                        ._boxed(),
                 );
             } else {
-                line_row = line_row.push(text(segment_text).size(TEXT_LG).style(text::secondary));
+                line_row = line_row.push(
+                    text(segment_text)
+                        .size(TEXT_LG)
+                        .style(text::secondary)
+                        ._boxed(),
+                );
             }
         }
 
@@ -97,11 +104,11 @@ pub(super) fn highlighted_text_body<'a, M: 'a>(
                 .iter()
                 .all(|&(s, e, _)| e <= line_start || s >= line_end)
         {
-            line_row = line_row.push(text(line).size(TEXT_LG).style(text::secondary));
+            line_row = line_row.push(text(line).size(TEXT_LG).style(text::secondary)._boxed());
         }
 
-        col = col.push(line_row);
+        col = col.push(line_row._boxed());
     }
 
-    col.into()
+    col._boxed()
 }

@@ -6,7 +6,7 @@ use iced_core::layout::Limits;
 use iced_core::mouse::Cursor;
 use iced_core::renderer::Style;
 use iced_core::widget::tree::Tag;
-use iced_core::widget::{Id, Operation, Tree};
+use iced_core::widget::{Id, Meta, Operation, Tree};
 use iced_core::{
     Element, Event, Layout, Length, Pixels, Point, Rectangle, Size, Vector, Widget, mouse, overlay,
     renderer, touch, window,
@@ -42,9 +42,9 @@ where
     Renderer: renderer::Renderer,
 {
     /// Creates a new [`Droppable`].
-    pub fn new(content: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
+    pub fn new(content: impl Widget<Message, Theme, Renderer> + 'a) -> Self {
         Self {
-            content: content.into(),
+            content: content._boxed(),
             id: None,
             drag_threshold: 5.0,
             on_press: None,
@@ -162,6 +162,13 @@ where
     }
 }
 
+impl<Message, Theme, Renderer> Meta for Droppable<'_, Message, Theme, Renderer>
+where
+    Message: Clone,
+    Renderer: renderer::Renderer,
+{
+}
+
 impl<'a, Message, Theme, Renderer> Widget<Message, Theme, Renderer>
     for Droppable<'a, Message, Theme, Renderer>
 where
@@ -169,13 +176,11 @@ where
     Renderer: renderer::Renderer,
 {
     fn size(&self) -> Size<Length> {
-        self.content.as_widget().size()
+        self.content.size()
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) {
-        self.content
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits);
+        self.content.layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
 
         // Adjust the size of the original widget if it's being dragged or we're waiting to reset
@@ -216,7 +221,7 @@ where
             return;
         }
 
-        self.content.as_widget().draw(
+        self.content.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -251,13 +256,8 @@ where
         operation.custom(self.id.as_ref(), layout.bounds(), state);
         operation.container(self.id.as_ref(), layout.bounds(), viewport);
         operation.traverse(&mut |operation| {
-            self.content.as_widget_mut().operate(
-                &mut tree.children[0],
-                layout,
-                viewport,
-                renderer,
-                operation,
-            );
+            self.content
+                .operate(&mut tree.children[0], layout, viewport, renderer, operation);
         });
     }
 
@@ -275,7 +275,7 @@ where
 
         if !matches!(state.action, Action::Drag(_, _)) {
             // Handle the on event of the content first, in case the droppable is nested
-            self.content.as_widget_mut().update(
+            self.content.update(
                 &mut tree.children[0],
                 event,
                 layout,
@@ -443,13 +443,9 @@ where
             return mouse::Interaction::Grabbing;
         }
 
-        let child_interact = self.content.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        );
+        let child_interact =
+            self.content
+                .mouse_interaction(&tree.children[0], layout, cursor, viewport, renderer);
 
         if child_interact != mouse::Interaction::default() {
             return child_interact;
@@ -495,7 +491,7 @@ where
                 window,
             }))];
         }
-        self.content.as_widget_mut().overlay(
+        self.content.overlay(
             &mut tree.children[0],
             layout,
             renderer,
@@ -516,7 +512,7 @@ where
     fn from(
         droppable: Droppable<'a, Message, Theme, Renderer>,
     ) -> Element<'a, Message, Theme, Renderer> {
-        Element::new(droppable)
+        droppable._boxed()
     }
 }
 
@@ -574,8 +570,7 @@ where
         cursor_position: Cursor,
     ) {
         renderer.with_layer(Rectangle::with_size(self.window), |renderer| {
-            Widget::<Message, Theme, Renderer>::draw(
-                self.content.as_widget(),
+            self.content.draw(
                 self.tree,
                 renderer,
                 theme,

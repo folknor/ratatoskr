@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use iced::advanced::Widget as _;
 use iced::widget::{button, container, row, text};
 use iced::{Alignment, Element, Length, Theme};
 
@@ -46,7 +47,7 @@ pub fn command_button<'a>(
     }
 
     let _ = keybinding;
-    btn.into()
+    btn._boxed()
 }
 
 /// Build a toolbar button for a registered command, with an icon.
@@ -88,7 +89,7 @@ pub fn command_icon_button<'a>(
     }
 
     let _ = keybinding;
-    btn.into()
+    btn._boxed()
 }
 
 pub fn action_icon_button<'a, M: Clone + 'a>(
@@ -107,7 +108,7 @@ pub fn action_icon_button<'a, M: Clone + 'a>(
     .on_press(on_press)
     .padding(PAD_ICON_BTN)
     .style(theme::ButtonClass::Action.style())
-    .into()
+    ._boxed()
 }
 
 pub fn reply_button<'a, M: Clone + 'a>(
@@ -126,7 +127,7 @@ pub fn reply_button<'a, M: Clone + 'a>(
     .on_press(on_press)
     .padding(PAD_ICON_BTN)
     .style(theme::ButtonClass::Ghost.style())
-    .into()
+    ._boxed()
 }
 
 pub fn compose_button<'a, M: Clone + 'a>(on_press: M) -> Element<'a, M> {
@@ -148,7 +149,7 @@ pub fn compose_button<'a, M: Clone + 'a>(on_press: M) -> Element<'a, M> {
     .padding(PAD_BUTTON)
     .style(theme::ButtonClass::Primary.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub fn settings_button<'a, M: Clone + 'a>(on_press: M) -> Element<'a, M> {
@@ -169,5 +170,5 @@ pub fn settings_button<'a, M: Clone + 'a>(on_press: M) -> Element<'a, M> {
     .style(theme::ButtonClass::Experiment { variant: 10 }.style())
     .padding(PAD_BUTTON)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }

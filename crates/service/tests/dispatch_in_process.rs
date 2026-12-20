@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 use service_api::{
     BootExitCode, BoundedLineReader, JsonRpcRequest, ParsedServiceMessage, RequestParams,
     ServiceResponse, ShutdownResponse, parse_service_message, write_message,

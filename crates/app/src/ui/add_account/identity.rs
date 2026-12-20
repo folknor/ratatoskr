@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, text};
 use iced::{Alignment, Element, Length, Task};
 use service_api::{AccountCreateParams, AccountCredentials};
@@ -171,8 +172,13 @@ impl AddAccountWizard {
     pub(super) fn view_identity(&self) -> Element<'_, AddAccountMessage> {
         let mut col = column![].spacing(SPACE_MD).width(Length::Fill);
 
-        col = col.push(text(&self.email).size(TEXT_LG).style(text::secondary));
-        col = col.push(Space::new().height(SPACE_XS));
+        col = col.push(
+            text(&self.email)
+                .size(TEXT_LG)
+                .style(text::secondary)
+                ._boxed(),
+        );
+        col = col.push(Space::new().height(SPACE_XS)._boxed());
         col = col.push(labeled_input(
             "Account name",
             "e.g. Work, Personal",
@@ -180,8 +186,13 @@ impl AddAccountWizard {
             AddAccountMessage::AccountNameChanged,
         ));
 
-        col = col.push(Space::new().height(SPACE_SM));
-        col = col.push(text("Pick a color").size(TEXT_SM).style(text::secondary));
+        col = col.push(Space::new().height(SPACE_SM)._boxed());
+        col = col.push(
+            text("Pick a color")
+                .size(TEXT_SM)
+                .style(text::secondary)
+                ._boxed(),
+        );
         col = col.push(widgets::color_palette_grid(
             self.identity.selected_color_index,
             &self.used_colors,
@@ -190,13 +201,18 @@ impl AddAccountWizard {
         ));
 
         if let Some(ref err) = self.error {
-            col = col.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
+            col = col.push(
+                text(err.as_str())
+                    .size(TEXT_SM)
+                    .style(text::danger)
+                    ._boxed(),
+            );
         }
 
-        col = col.push(Space::new().height(SPACE_LG));
+        col = col.push(Space::new().height(SPACE_LG)._boxed());
         col = col.push(primary_button("Done", AddAccountMessage::SubmitIdentity));
 
-        col.into()
+        col._boxed()
     }
 }
 
@@ -211,5 +227,5 @@ pub(super) fn view_creating<'a>() -> Element<'a, AddAccountMessage> {
     .spacing(SPACE_XS)
     .align_x(Alignment::Center)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }

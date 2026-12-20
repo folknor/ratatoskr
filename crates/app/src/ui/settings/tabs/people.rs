@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{
     Space, button, column, container, mouse_area, row, scrollable, text, text_input,
 };
@@ -45,7 +46,7 @@ pub(super) fn people_tab(state: &Settings) -> Element<'_, SettingsMessage> {
 
     col = col.push(section("Groups", group_items));
 
-    col.into()
+    col._boxed()
 }
 
 fn contact_filter_row(filter: &str, focused: bool) -> Element<'_, SettingsMessage> {
@@ -59,7 +60,7 @@ fn contact_filter_row(filter: &str, focused: bool) -> Element<'_, SettingsMessag
     ))
     .padding(PAD_SETTINGS_ROW)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn group_filter_row(filter: &str, focused: bool) -> Element<'_, SettingsMessage> {
@@ -73,7 +74,7 @@ fn group_filter_row(filter: &str, focused: bool) -> Element<'_, SettingsMessage>
     ))
     .padding(PAD_SETTINGS_ROW)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 pub(super) fn filter_row<'a>(
@@ -97,14 +98,14 @@ pub(super) fn filter_row<'a>(
         .on_press(SettingsMessage::FilterCleared(filter_id))
         .padding(PAD_ICON_BTN)
         .style(theme::ButtonClass::BareIcon.style())
-        .into()
+        ._boxed()
     } else {
         Space::new()
             .width(Length::Fixed(trailing_slot_width))
             .height(Length::Fixed(
                 ICON_SM + PAD_ICON_BTN.top + PAD_ICON_BTN.bottom,
             ))
-            .into()
+            ._boxed()
     };
 
     let content = row![
@@ -128,7 +129,7 @@ pub(super) fn filter_row<'a>(
 
     mouse_area(body)
         .on_press(SettingsMessage::FilterFocused(filter_id))
-        .into()
+        ._boxed()
 }
 
 fn contact_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
@@ -149,7 +150,7 @@ fn contact_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     } else {
         let mut col = column![].spacing(PEOPLE_PILL_SPACING).width(Length::Fill);
         for contact in &state.contacts {
@@ -176,13 +177,13 @@ fn contact_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
         .height(PEOPLE_PANEL_HEIGHT)
         .clip(true)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     };
 
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn contact_card<'a>(
@@ -209,7 +210,7 @@ fn contact_card<'a>(
                 .style(theme::TextClass::Tertiary.style()),
         ]
         .spacing(SPACE_SM)
-        .into()
+        ._boxed()
     });
 
     let mut details = column![].spacing(SPACE_XXXS);
@@ -217,21 +218,24 @@ fn contact_card<'a>(
         details = details.push(
             text(format!("Phone: {phone}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
     if let Some(ref company) = contact.company {
         details = details.push(
             text(format!("Company: {company}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
     if let Some(ref notes) = contact.notes {
         details = details.push(
             text(format!("Notes: {notes}"))
                 .size(TEXT_SM)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
     }
 
@@ -248,10 +252,11 @@ fn contact_card<'a>(
                         bottom: 1.0,
                         left: 6.0,
                     })
-                    .style(theme::ContainerClass::Badge.style()),
+                    .style(theme::ContainerClass::Badge.style())
+                    ._boxed(),
             );
         }
-        Some(r.into())
+        Some(r._boxed())
     };
 
     let account_row: Option<Element<'a, SettingsMessage>> =
@@ -282,6 +287,7 @@ fn contact_card<'a>(
                         left: 6.0,
                     })
                     .style(theme::ContainerClass::Badge.style())
+                    ._boxed()
                 }
                 None => container(
                     text(account_label.to_string())
@@ -294,13 +300,14 @@ fn contact_card<'a>(
                     bottom: 1.0,
                     left: 6.0,
                 })
-                .style(theme::ContainerClass::Badge.style()),
+                .style(theme::ContainerClass::Badge.style())
+                ._boxed(),
             };
             Some(
                 row![pill]
                     .spacing(SPACE_XXS)
                     .align_y(Alignment::Center)
-                    .into(),
+                    ._boxed(),
             )
         });
 
@@ -308,7 +315,7 @@ fn contact_card<'a>(
     if let Some(e2) = email2_row {
         col = col.push(e2);
     }
-    col = col.push(details);
+    col = col.push(details._boxed());
     if let Some(gr) = groups_row {
         col = col.push(gr);
     }
@@ -326,7 +333,7 @@ fn contact_card<'a>(
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn group_card(group: &crate::db::GroupEntry) -> Element<'_, SettingsMessage> {
@@ -385,7 +392,7 @@ fn group_card(group: &crate::db::GroupEntry) -> Element<'_, SettingsMessage> {
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn group_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
@@ -406,7 +413,7 @@ fn group_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     } else {
         let mut col = column![].spacing(PEOPLE_PILL_SPACING).width(Length::Fill);
         for group in &state.groups {
@@ -433,13 +440,13 @@ fn group_list_panel(state: &Settings) -> Element<'_, SettingsMessage> {
         .height(PEOPLE_PANEL_HEIGHT)
         .clip(true)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     };
 
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn people_add_button(label: &str, on_press: SettingsMessage) -> RowBuilder<'_> {
@@ -467,6 +474,6 @@ fn people_add_button(label: &str, on_press: SettingsMessage) -> RowBuilder<'_> {
         .style(move |t, s| theme::style_settings_row_button(t, s, position))
         .width(Length::Fill)
         .height(SETTINGS_ROW_HEIGHT)
-        .into()
+        ._boxed()
     })
 }

@@ -11,8 +11,7 @@
 -- Checkpoint at write time, never authoritative: `scope_key` (serialized
 -- CursorScope) for scope lookup, `kind` ('change' | 'backfill') to
 -- discriminate, `partition_key` (Partition.0; empty blob for change cursors)
--- as the backfill PK dimension, `items_done` so get_backfill picks the
--- latest partition via ORDER BY without decoding every blob.
+-- as the backfill PK dimension and `items_done` for diagnostics.
 CREATE TABLE IF NOT EXISTS sync_cursors (
     account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
     kind TEXT NOT NULL,                       -- 'change' | 'backfill'
@@ -20,8 +19,38 @@ CREATE TABLE IF NOT EXISTS sync_cursors (
     partition_key BLOB NOT NULL DEFAULT X'',  -- Partition.0; empty for change
     items_done INTEGER NOT NULL DEFAULT 0,    -- BackfillProgress.items_done
     checkpoint_blob BLOB NOT NULL,            -- encode_envelope(&Checkpoint)
+    row_tag BLOB,                             -- opaque change row identity
     updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
     PRIMARY KEY (account_id, kind, scope_key, partition_key)
+);
+
+-- Authority is independent of checkpoint presence. Keep retirement history
+-- across account resets, and store unsigned identities as fixed-width blobs.
+CREATE TABLE IF NOT EXISTS sync_account_authority (
+    account_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    epoch BLOB NOT NULL,
+    reset_generation BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sync_lane_authority (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    scope_key TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    generation BLOB NOT NULL,
+    retirement_op BLOB,
+    PRIMARY KEY (account_id, scope_key, kind)
+);
+CREATE TABLE IF NOT EXISTS imap_membership_generations (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    folder_id TEXT NOT NULL,
+    identity_generation BLOB NOT NULL,
+    PRIMARY KEY (account_id, folder_id)
+);
+CREATE TABLE IF NOT EXISTS sync_scope_lineages (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    scope_key TEXT NOT NULL,
+    lineage_id BLOB NOT NULL,
+    identity_generation BLOB NOT NULL,
+    PRIMARY KEY (account_id, scope_key)
 );
 
 -- Bifrost debt-ledger store. `apply_transition` hands the backend a

@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, column, text};
 use iced::{Alignment, Element, Length, Task};
 
@@ -354,31 +355,43 @@ impl AddAccountWizard {
                 .font(iced::Font {
                     weight: iced::font::Weight::Bold,
                     ..font::text()
-                }),
+                })
+                ._boxed(),
         );
 
         // Show the account email for re-auth context
         if self.reauth_account_id.is_some() {
-            col = col.push(text(&self.email).size(TEXT_LG).style(text::secondary));
+            col = col.push(
+                text(&self.email)
+                    .size(TEXT_LG)
+                    .style(text::secondary)
+                    ._boxed(),
+            );
         }
-        col = col.push(Space::new().height(SPACE_MD));
+        col = col.push(Space::new().height(SPACE_MD)._boxed());
         col = col.push(
             text("Waiting for authorization...")
                 .size(TEXT_LG)
-                .style(text::secondary),
+                .style(text::secondary)
+                ._boxed(),
         );
 
         if let Some(ref err) = self.error {
-            col = col.push(Space::new().height(SPACE_SM));
-            col = col.push(text(err.as_str()).size(TEXT_SM).style(text::danger));
-            col = col.push(Space::new().height(SPACE_SM));
+            col = col.push(Space::new().height(SPACE_SM)._boxed());
+            col = col.push(
+                text(err.as_str())
+                    .size(TEXT_SM)
+                    .style(text::danger)
+                    ._boxed(),
+            );
+            col = col.push(Space::new().height(SPACE_SM)._boxed());
             col = col.push(primary_button("Retry", AddAccountMessage::RetryOAuth));
         }
 
-        col = col.push(Space::new().height(SPACE_LG));
+        col = col.push(Space::new().height(SPACE_LG)._boxed());
         col = col.push(ghost_button("Cancel", AddAccountMessage::CancelOAuth));
 
-        col.into()
+        col._boxed()
     }
 }
 

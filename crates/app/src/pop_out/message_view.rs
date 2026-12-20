@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text};
 use iced::{Alignment, Element, Length, Padding};
 
@@ -306,7 +307,7 @@ pub fn view_message_window<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::ContainerClass::Content.style())
-        .into()
+        ._boxed()
 }
 
 // ── Header ─────────────────────────────────────────────
@@ -369,7 +370,8 @@ fn message_view_header<'a>(
                     .style(theme::TextClass::Tertiary.style()),
                 text(to_text).size(TEXT_SM).style(text::secondary),
             ]
-            .spacing(SPACE_XXS),
+            .spacing(SPACE_XXS)
+            ._boxed(),
         );
     }
 
@@ -384,7 +386,8 @@ fn message_view_header<'a>(
                     .style(theme::TextClass::Tertiary.style()),
                 text(cc.as_str()).size(TEXT_SM).style(text::secondary),
             ]
-            .spacing(SPACE_XXS),
+            .spacing(SPACE_XXS)
+            ._boxed(),
         );
     }
 
@@ -409,7 +412,7 @@ fn message_view_header<'a>(
     ]
     .align_y(Alignment::Center);
 
-    header_fields = header_fields.push(subject_row);
+    header_fields = header_fields.push(subject_row._boxed());
 
     container(header_fields)
         .padding(Padding {
@@ -419,7 +422,7 @@ fn message_view_header<'a>(
             left: SPACE_SM,
         })
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── Action buttons with overflow menu ──────────────────
@@ -456,7 +459,7 @@ fn action_buttons_with_overflow<'a>(
 
     row![reply_btn, reply_all_btn, forward_btn, overflow]
         .spacing(SPACE_XXS)
-        .into()
+        ._boxed()
 }
 
 // ── Overflow menu ──────────────────────────────────────
@@ -487,7 +490,7 @@ fn overflow_context_menu<'a>(
     .style(theme::ButtonClass::BareIcon.style());
 
     if !open {
-        return trigger.into();
+        return trigger._boxed();
     }
 
     let modes = [
@@ -557,7 +560,7 @@ fn overflow_context_menu<'a>(
             window_id,
             PopOutMessage::MessageView(MessageViewMessage::CloseContextMenu),
         ))
-        .into()
+        ._boxed()
 }
 
 fn context_menu_item<'a>(
@@ -582,7 +585,7 @@ fn context_menu_item<'a>(
     .height(DROPDOWN_ITEM_HEIGHT)
     .style(theme::ButtonClass::Dropdown { selected: false }.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 /// Variant of `context_menu_item` that shows a radio circle in the leading
@@ -610,7 +613,7 @@ fn context_menu_radio_item<'a>(
     .height(DROPDOWN_ITEM_HEIGHT)
     .style(theme::ButtonClass::Dropdown { selected: false }.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Body ───────────────────────────────────────────────
@@ -630,7 +633,7 @@ fn message_view_body<'a>(
                 .size(TEXT_LG)
                 .style(text::secondary)
                 .width(Length::Fill)
-                .into()
+                ._boxed()
         }
         RenderingMode::SimpleHtml | RenderingMode::OriginalHtml => {
             // Route through `html_render` so the pop-out body picks up inline
@@ -665,7 +668,7 @@ fn message_view_body<'a>(
                     .size(TEXT_LG)
                     .style(text::secondary)
                     .width(Length::Fill)
-                    .into()
+                    ._boxed()
             }
         }
         RenderingMode::Source => {
@@ -675,7 +678,7 @@ fn message_view_body<'a>(
                 .font(font::monospace())
                 .style(text::secondary)
                 .width(Length::Fill)
-                .into()
+                ._boxed()
         }
     };
 
@@ -704,7 +707,7 @@ fn message_view_body<'a>(
         })
         .width(Length::Fill)
         .height(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 // ── Error banner ───────────────────────────────────────
@@ -723,7 +726,7 @@ fn error_banner_view<'a>(error: &'a str) -> Element<'a, Message> {
     .padding(PAD_CARD)
     .style(theme::ContainerClass::Elevated.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Remote content banner ──────────────────────────────
@@ -752,7 +755,7 @@ fn remote_content_banner<'a>(window_id: iced::window::Id) -> Element<'a, Message
     .padding(PAD_CARD)
     .style(theme::ContainerClass::Elevated.style())
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 // ── Attachments ────────────────────────────────────────
@@ -823,7 +826,7 @@ fn message_view_attachments<'a>(
                 + 36.0
                 + SPACE_XS,
         ))
-        .into()
+        ._boxed()
 }
 
 /// Compact attachment pill: `[icon] filename size` at rest. On hover, a
@@ -862,7 +865,7 @@ fn compact_attachment_card<'a>(
         .height(Length::Fixed(POPOUT_ATTACHMENT_CARD_HEIGHT))
         .align_y(Alignment::Center)
         .style(theme::ContainerClass::EmailBody.style())
-        .into();
+        ._boxed();
 
     let id_for_enter = att.id.clone();
 
@@ -909,7 +912,7 @@ fn compact_attachment_card<'a>(
             .width(Length::Fill)
             .height(Length::Fill);
 
-        stack![pill, overlay].into()
+        stack![pill, overlay]._boxed()
     } else {
         pill
     };
@@ -923,7 +926,7 @@ fn compact_attachment_card<'a>(
             window_id,
             PopOutMessage::MessageView(MessageViewMessage::HoverAttachment(None)),
         ))
-        .into()
+        ._boxed()
 }
 
 /// Opaque button style for the hover-overlay action buttons on compact

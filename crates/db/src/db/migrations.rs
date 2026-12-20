@@ -157,6 +157,14 @@ pub fn run_all_with_progress(
         ));
     }
 
+    if applied.contains(&100) {
+        conn.prepare("SELECT row_tag FROM sync_cursors LIMIT 0")
+            .and_then(|_| conn.prepare("SELECT epoch FROM sync_account_authority LIMIT 0"))
+            .map_err(|error| format!(
+                "This prerelease v100 database predates Bifrost checkpoint authority.                  Open a fresh data directory or regenerate the dev database.                  The existing database has been preserved: {error}"
+            ))?;
+    }
+
     // ── Run pending migrations ─────────────────────────────────
     let pending: Vec<&Migration> = MIGRATIONS
         .iter()
@@ -224,6 +232,26 @@ pub fn current_schema_version(conn: &Connection) -> Result<u32, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn old_v100_checkpoint_schema_refuses_boot_and_preserves_rows() {
+        let conn = rusqlite::Connection::open_in_memory().expect("set up and inspect old schema");
+        conn.execute_batch(
+            "CREATE TABLE _migrations (version INTEGER PRIMARY KEY);
+             INSERT INTO _migrations VALUES (100);
+             CREATE TABLE sync_cursors (checkpoint_blob BLOB);
+             INSERT INTO sync_cursors VALUES (X'01');",
+        )
+        .expect("set up and inspect old schema");
+        let error = super::run_all(&conn).expect_err("old schema must fail closed");
+        assert!(error.contains("predates Bifrost checkpoint authority"));
+        let checkpoint: Vec<u8> = conn
+            .query_row("SELECT checkpoint_blob FROM sync_cursors", [], |row| {
+                row.get(0)
+            })
+            .expect("set up and inspect old schema");
+        assert_eq!(checkpoint, [1]);
+    }
+
     use super::*;
 
     #[test]

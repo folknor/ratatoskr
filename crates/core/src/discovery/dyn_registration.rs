@@ -35,7 +35,7 @@ pub struct RegistrationRequest {
 /// Subset of the RFC 7591 registration response we actually consume.
 ///
 /// The server may return many more fields (`client_id_issued_at`,
-/// `client_secret_expires_at`, `registration_access_token`, …) - we ignore
+/// `client_secret_expires_at`, `registration_access_token`, ...) - we ignore
 /// them. Future RFC 7592 (client management) work can extend the parser.
 #[derive(Debug, Clone, Deserialize)]
 pub struct RegisteredClient {

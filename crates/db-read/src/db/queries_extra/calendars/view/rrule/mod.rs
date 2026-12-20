@@ -61,12 +61,6 @@ fn instance_cap(rule: &Rrule, default_unbounded: usize) -> usize {
 /// calcard into the db crate; the warn-and-fall-back path keeps the previous
 /// behavior for the unresolved tail without infecting the dep graph.
 ///
-/// The two arms are NOT redundant now that both hold the same jiff `TimeZone`
-/// type: the discriminant is what tells `canonical_recurrence_slot` whether to
-/// emit a `TZID=` suffix. A floating event that happens to resolve to the
-/// host's zone must still serialize without a TZID, so the distinction is
-/// semantic and survives the migration.
-///
 /// `Clone` rather than `Copy`: jiff's `TimeZone` is a handle to shared tzdb
 /// data, so it is cheap to clone but not a bare value. Callers take it by
 /// reference.
@@ -326,6 +320,7 @@ pub(super) fn expand_recurrence_with_overrides(
         Freq::Yearly => expand_yearly(event.start_time, &rule, &tz),
     };
 
+    let overrides = series_override_keys(overrides, &tz);
     for (idx, start) in candidate_starts.into_iter().enumerate() {
         if start > window_end {
             break;
@@ -370,43 +365,40 @@ pub(super) fn expand_recurrence_with_overrides(
 /// RECURRENCE-ID is canonicalised at parse time, so the two strings
 /// compare equal and the load-path can subtract phantoms.
 ///
-/// The format must match `parse::extract_recurrence_id_canonical` exactly:
-///   - all-day  -> `YYYYMMDD`
-///   - zoned    -> `YYYYMMDDTHHMMSS;TZID=<id>`
-///   - floating -> `YYYYMMDDTHHMMSS`
-///
-/// We intentionally don't emit the `Z` form here: master expansion
-/// candidates were resolved through the master's TZID context (whatever
-/// `event.timezone` was set to). When the iCal source carried a UTC
-/// DTSTART (no TZID), `event.timezone` is None and the master walks in
-/// `chrono::Local` - producing a wall-clock candidate that lines up with
-/// a floating-form override, which is the convention sane emitters use
-/// across master/override pairs anyway. UTC-form override + non-UTC
-/// master is a malformed feed; we don't try to dedup that combination.
+/// Translate legacy instant and TZID keys onto the master's clock once
+/// before comparing them with generated wall-clock slots.
+fn series_override_keys(overrides: &HashSet<String>, tz: &RecurrenceTz) -> HashSet<String> {
+    overrides
+        .iter()
+        .map(|key| {
+            let instant = if let Some(utc) = key.strip_suffix('Z') {
+                civil::DateTime::strptime("%Y%m%dT%H%M%S", utc)
+                    .ok()
+                    .and_then(|wall| TimeZone::UTC.to_timestamp(wall).ok())
+            } else if let Some((value, name)) = key.split_once(";TZID=") {
+                civil::DateTime::strptime("%Y%m%dT%H%M%S", value)
+                    .ok()
+                    .zip(TimeZone::get(name).ok())
+                    .and_then(|(wall, zone)| zone.to_timestamp(wall).ok())
+            } else {
+                None
+            };
+            instant
+                .and_then(|instant| tz.naive(instant.as_second()))
+                .map_or_else(
+                    || key.clone(),
+                    |wall| wall.strftime("%Y%m%dT%H%M%S").to_string(),
+                )
+        })
+        .collect()
+}
+
 fn canonical_recurrence_slot(timestamp: i64, tz: &RecurrenceTz, all_day: bool) -> String {
-    let Some(naive) = tz.naive(timestamp) else {
-        // Resolution failed (timestamp out of the representable range).
-        // Return a sentinel that won't collide with any real iCal canonical
-        // form; the worst case is one missed dedup on a pathological event.
+    let Some(wall) = tz.naive(timestamp) else {
         return format!("__unresolvable_slot_{timestamp}");
     };
-    if all_day {
-        return naive.strftime("%Y%m%d").to_string();
-    }
-    let body = naive.strftime("%Y%m%dT%H%M%S").to_string();
-    match tz {
-        // `iana_name` is `Option` because a jiff `TimeZone` can also be a
-        // fixed offset or a POSIX rule. This arm is only ever constructed
-        // from `TimeZone::get`, which always yields a named zone, so the
-        // fallback is unreachable in practice - but emitting the body
-        // without a TZID beats emitting `TZID=` with nothing after it,
-        // which would never match a real override's canonical form.
-        RecurrenceTz::Iana(zone) => match zone.iana_name() {
-            Some(name) => format!("{body};TZID={name}"),
-            None => body,
-        },
-        RecurrenceTz::Local => body,
-    }
+    let format = if all_day { "%Y%m%d" } else { "%Y%m%dT%H%M%S" };
+    wall.strftime(format).to_string()
 }
 
 /// Compute end_time for a recurring instance by walking `wall_duration` in

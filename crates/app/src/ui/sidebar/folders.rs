@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, container, mouse_area, row, text};
 use iced::{Alignment, Element, Length};
 
@@ -197,7 +198,7 @@ fn folder_row<'a>(
     let mut item_row = row![].spacing(SPACE_XXS).align_y(Alignment::Center);
 
     if indent > 0.0 {
-        item_row = item_row.push(Space::new().width(indent));
+        item_row = item_row.push(Space::new().width(indent)._boxed());
     }
 
     if let Some((has_children, is_collapsed)) = tree_state
@@ -216,7 +217,8 @@ fn folder_row<'a>(
             )
             .on_press(SidebarMessage::ToggleFolderExpand(folder.id.clone()))
             .padding(SPACE_XXXS)
-            .style(theme::ButtonClass::Ghost.style()),
+            .style(theme::ButtonClass::Ghost.style())
+            ._boxed(),
         );
     }
 
@@ -225,11 +227,11 @@ fn folder_row<'a>(
     } else {
         theme::TextClass::Muted.style()
     };
-    item_row = item_row.push(text(&folder.name).size(TEXT_MD).style(lbl_style));
+    item_row = item_row.push(text(&folder.name).size(TEXT_MD).style(lbl_style)._boxed());
 
     if folder.unread_count() > 0 {
         item_row = item_row
-            .push(Space::new().width(Length::Fill))
+            .push(Space::new().width(Length::Fill)._boxed())
             .push(widgets::count_badge(folder.unread_count()));
     }
 
@@ -244,10 +246,10 @@ fn folder_row<'a>(
     .padding(0)
     .style(theme::ButtonClass::Nav { active }.style())
     .width(Length::Fill)
-    .into();
+    ._boxed();
 
     let query_prefix = build_search_here_user_folder_prefix(&folder.name, sidebar);
     mouse_area(label_btn)
         .on_right_press(SidebarMessage::SearchHere(query_prefix))
-        .into()
+        ._boxed()
 }

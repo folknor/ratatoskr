@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{Space, button, checkbox, column, container, row, text};
 use iced::{Alignment, Element, Length, Theme};
 use jiff::ZonedDateTime;
@@ -49,7 +50,8 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
         calendar_list_col = calendar_list_col.push(
             text("No calendars synced")
                 .size(TEXT_XS)
-                .style(theme::TextClass::Muted.style()),
+                .style(theme::TextClass::Muted.style())
+                ._boxed(),
         );
     } else {
         for cal in &state.calendars {
@@ -77,7 +79,7 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
             .style(theme::ButtonClass::Ghost.style())
             .width(Length::Fill);
 
-            calendar_list_col = calendar_list_col.push(cal_row);
+            calendar_list_col = calendar_list_col.push(cal_row._boxed());
         }
     }
 
@@ -109,6 +111,7 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
         let (btn_style, txt_style): (_, fn(&Theme) -> text::Style) = if is_active {
             (theme::ButtonClass::Primary.style(), |_| text::Style {
                 color: Some(theme::ON_AVATAR),
+                selection: None,
             })
         } else {
             (
@@ -125,7 +128,8 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
             .on_press(CalendarMessage::SetView(v))
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(btn_style),
+            .style(btn_style)
+            ._boxed(),
         );
     }
     let right_stack = container(view_row.height(Length::Fill))
@@ -159,13 +163,16 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
         .style(theme::ButtonClass::Experiment { variant: 10 }.style())
         .padding(PAD_BUTTON)
         .width(Length::Fill),
-        text("Open calendar in a separate window")
-            .size(TEXT_XS)
-            .style(theme::TextClass::OnPrimary.style()),
-        iced::widget::tooltip::Position::Top,
+        container(
+            text("Open calendar in a separate window")
+                .size(TEXT_XS)
+                .style(theme::TextClass::OnPrimary.style()),
+        )
+        .padding(NATIVE_TOOLTIP_PADDING)
+        .style(theme::ContainerClass::Floating.style()),
     )
-    .gap(SPACE_XXS)
-    .style(theme::ContainerClass::Floating.style());
+    .position(iced::widget::tooltip::Position::Top)
+    .gap(SPACE_XXS);
 
     let content = column![
         header,
@@ -186,5 +193,5 @@ pub(super) fn calendar_sidebar(state: &CalendarState) -> Element<'_, CalendarMes
         .height(Length::Fill)
         .padding(PAD_SIDEBAR)
         .style(theme::ContainerClass::Sidebar.style())
-        .into()
+        ._boxed()
 }

@@ -6,7 +6,7 @@ use iced::advanced::widget::tree::{self, Tree};
 use iced::advanced::{Layout, Shell, Widget};
 use iced::keyboard;
 use iced::mouse;
-use iced::{Element, Event, Length, Point, Rectangle, Size, Theme, border};
+use iced::{Event, Length, Point, Rectangle, Size, Theme, border};
 
 use crate::font;
 use crate::ui::layout::*;
@@ -74,7 +74,7 @@ pub fn token_input_field<'a, M: Clone + 'a>(
     selected_token: Option<TokenId>,
     autocomplete_open: bool,
     on_message: impl Fn(TokenInputMessage) -> M + 'a,
-) -> Element<'a, M> {
+) -> impl iced::Widget<M> + 'a {
     TokenInputWidget {
         tokens,
         text,
@@ -83,8 +83,9 @@ pub fn token_input_field<'a, M: Clone + 'a>(
         selected_token,
         autocomplete_open,
     }
-    .into()
 }
+
+impl<M> iced::advanced::widget::Meta for TokenInputWidget<'_, M> {}
 
 impl<M: Clone> Widget<M, Theme, iced::Renderer> for TokenInputWidget<'_, M> {
     fn tag(&self) -> tree::Tag {
@@ -455,11 +456,5 @@ impl<M: Clone> Widget<M, Theme, iced::Renderer> for TokenInputWidget<'_, M> {
         }
 
         mouse::Interaction::default()
-    }
-}
-
-impl<'a, M: Clone + 'a> From<TokenInputWidget<'a, M>> for Element<'a, M> {
-    fn from(widget: TokenInputWidget<'a, M>) -> Self {
-        Self::new(widget)
     }
 }

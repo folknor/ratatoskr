@@ -1,3 +1,4 @@
+use iced::advanced::Widget as _;
 use iced::widget::{button, column, container, row, scrollable, text};
 use iced::{Alignment, Element, Length};
 
@@ -9,7 +10,7 @@ use crate::ui::theme;
 
 pub(super) fn group_editor_sheet(state: &Settings) -> Element<'_, SettingsMessage> {
     let Some(ref editor) = state.group_editor else {
-        return column![].into();
+        return iced::widget::Column::<iced::Element<'_, _>>::new()._boxed();
     };
 
     let is_new = editor.group_id.is_none();
@@ -32,7 +33,8 @@ pub(super) fn group_editor_sheet(state: &Settings) -> Element<'_, SettingsMessag
                 .size(TEXT_SM)
                 .style(theme::TextClass::Tertiary.style()),
         ]
-        .spacing(SPACE_XXS),
+        .spacing(SPACE_XXS)
+        ._boxed(),
     );
 
     col = col.push(section(
@@ -53,7 +55,7 @@ pub(super) fn group_editor_sheet(state: &Settings) -> Element<'_, SettingsMessag
 
     col = col.push(group_editor_buttons(editor, &state.confirm_delete_group));
 
-    col.into()
+    col._boxed()
 }
 
 fn group_add_members_section<'a>(
@@ -114,7 +116,7 @@ fn group_add_candidate_pill<'a>(
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn group_add_candidates_panel<'a>(
@@ -154,7 +156,7 @@ fn group_add_candidates_panel<'a>(
         .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     } else {
         let mut col = column![].spacing(PEOPLE_PILL_SPACING).width(Length::Fill);
         for contact in candidates {
@@ -181,13 +183,13 @@ fn group_add_candidates_panel<'a>(
         .height(PEOPLE_PANEL_HEIGHT)
         .clip(true)
         .style(theme::style_recessed_list_panel)
-        .into()
+        ._boxed()
     };
 
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn group_members_list_section<'a>(
@@ -222,7 +224,7 @@ fn group_members_list_section<'a>(
         container(empty_panel)
             .padding(SPACE_XS)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     } else {
         group_members_list_panel(editor, state)
     };
@@ -274,7 +276,7 @@ fn group_members_list_panel<'a>(
         return container(empty)
             .padding(SPACE_XS)
             .width(Length::Fill)
-            .into();
+            ._boxed();
     }
 
     let mut col = column![].spacing(PEOPLE_PILL_SPACING).width(Length::Fill);
@@ -306,7 +308,7 @@ fn group_members_list_panel<'a>(
     container(panel)
         .padding(SPACE_XS)
         .width(Length::Fill)
-        .into()
+        ._boxed()
 }
 
 fn member_pill<'a>(email: &'a str, state: &'a Settings) -> Element<'a, SettingsMessage> {
@@ -332,12 +334,12 @@ fn member_pill<'a>(email: &'a str, state: &'a Settings) -> Element<'a, SettingsM
         ]
         .spacing(SPACE_SM)
         .align_y(Alignment::Center)
-        .into()
+        ._boxed()
     } else {
         container(text(email).size(TEXT_LG).style(text::base))
             .align_y(Alignment::Center)
             .width(Length::Fill)
-            .into()
+            ._boxed()
     };
 
     button(
@@ -358,7 +360,7 @@ fn member_pill<'a>(email: &'a str, state: &'a Settings) -> Element<'a, SettingsM
     .padding(0)
     .style(theme::style_pill_card_button)
     .width(Length::Fill)
-    .into()
+    ._boxed()
 }
 
 fn group_editor_buttons<'a>(
@@ -374,25 +376,28 @@ fn group_editor_buttons<'a>(
                 button(text("Confirm delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::GroupConfirmDelete(id.clone()))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
             btn_row = btn_row.push(
                 button(text("Cancel").size(TEXT_LG))
                     .on_press(SettingsMessage::GroupCancelDelete)
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Ghost.style()),
+                    .style(theme::ButtonClass::Ghost.style())
+                    ._boxed(),
             );
         } else {
             btn_row = btn_row.push(
                 button(text("Delete").size(TEXT_LG).style(text::danger))
                     .on_press(SettingsMessage::GroupDelete(id.clone()))
                     .padding(PAD_BUTTON)
-                    .style(theme::ButtonClass::Action.style()),
+                    .style(theme::ButtonClass::Action.style())
+                    ._boxed(),
             );
         }
     }
 
-    btn_row = btn_row.push(iced::widget::Space::new().width(Length::Fill));
+    btn_row = btn_row.push(iced::widget::Space::new().width(Length::Fill)._boxed());
 
     let can_save = !editor.name.text().trim().is_empty();
     let mut save_btn = button(container(text("Save").size(TEXT_LG)).center_x(Length::Fill))
@@ -402,7 +407,7 @@ fn group_editor_buttons<'a>(
     if can_save {
         save_btn = save_btn.on_press(SettingsMessage::GroupEditorSave);
     }
-    btn_row = btn_row.push(save_btn);
+    btn_row = btn_row.push(save_btn._boxed());
 
-    btn_row.into()
+    btn_row._boxed()
 }
